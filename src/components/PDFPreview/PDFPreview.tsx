@@ -53,7 +53,7 @@ const PDFPreview: React.FC<PDFPreviewProps> = ({
       ) : (
         <p className="pdf-mobile-note">
           No celular, a pré-visualização não abre. Se quiser só conferir o calendário,
-          use o PDF em uma tela maior. O arquivo para enviar continua sendo o JSON.
+          use o PDF em uma tela maior. O arquivo para enviar continua sendo o calendário.
         </p>
       )}
     </div>

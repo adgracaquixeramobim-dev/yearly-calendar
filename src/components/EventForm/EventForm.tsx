@@ -147,7 +147,7 @@ const EventForm: React.FC<EventFormProps> = ({ event, onSubmit, onCancel }) => {
 
   return (
     <form onSubmit={handleSubmit} className="event-form">
-      <h2>{event ? 'Editar Evento' : 'Adicionar Evento'}</h2>
+      <h2 id="event-form-title">{event ? 'Editar Evento' : 'Adicionar Evento'}</h2>
 
       {errors.length > 0 && (
         <div className="error-messages">
@@ -207,6 +207,7 @@ const EventForm: React.FC<EventFormProps> = ({ event, onSubmit, onCancel }) => {
           value={name}
           onChange={(e) => setName(e.target.value)}
           required
+          autoFocus
           className="form-control"
         />
       </div>

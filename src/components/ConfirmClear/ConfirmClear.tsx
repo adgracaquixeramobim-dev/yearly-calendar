@@ -70,8 +70,8 @@ const ConfirmClear: React.FC<ConfirmClearProps> = ({
             aparelho. O ano selecionado permanece.
           </p>
           <p>
-            Se o JSON ainda não foi baixado, o calendário se perde neste aparelho.
-            Baixe o JSON antes de continuar. Esse é o arquivo que deve ser enviado.
+            Se o calendário ainda não foi baixado, ele se perde neste aparelho.
+            Baixe o calendário antes de continuar. Esse é o arquivo que deve ser enviado.
           </p>
         </div>
         <form onSubmit={handleSubmit}>

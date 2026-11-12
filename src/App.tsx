@@ -8,6 +8,7 @@ import ConfirmClear from './components/ConfirmClear/ConfirmClear';
 import { exportBackup, shareBackup } from './utils/backupRestore';
 import { downloadCalendarPdf } from './utils/downloadPdf';
 import { draftSignature, loadDraft, saveDraft } from './utils/storage';
+import { SHOW_INTERNAL_TOOLS } from './config';
 import './App.css';
 
 function App() {
@@ -26,6 +27,7 @@ function App() {
   const [pdfError, setPdfError] = useState('');
   const [shareHint, setShareHint] = useState('');
   const [showClearConfirm, setShowClearConfirm] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
   const [churchName] = useState('Igreja Evangélica Assembleia de Deus no Brasil');
   const [ministryName] = useState('Ministério da Graça');
 
@@ -42,18 +44,29 @@ function App() {
     if (events.length === 0) setShowPDFPreview(false);
   }, [events.length]);
 
+  const handleCloseForm = useCallback(() => {
+    setFormOpen(false);
+    setEditingEvent(undefined);
+  }, []);
+
+  const handleOpenCreate = () => {
+    setEditingEvent(undefined);
+    setFormOpen(true);
+  };
+
   const handleAddEvent = (event: Event) => {
     if (editingEvent) {
       setEvents(events.map((item) => (item.id === event.id ? event : item)));
-      setEditingEvent(undefined);
     } else {
       setEvents([...events, event]);
     }
+    setEditingEvent(undefined);
+    setFormOpen(false);
   };
 
   const handleEditEvent = (event: Event) => {
     setEditingEvent(event);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFormOpen(true);
   };
 
   const handleDeleteEvent = (eventId: string) => {
@@ -73,10 +86,6 @@ function App() {
     if (metadata?.year) setYear(metadata.year);
   };
 
-  const handleCancelEdit = () => {
-    setEditingEvent(undefined);
-  };
-
   const handleClear = () => {
     setEvents([]);
     setJsonSignature(null);
@@ -88,6 +97,22 @@ function App() {
   const handleCloseClear = useCallback(() => {
     setShowClearConfirm(false);
   }, []);
+
+  useEffect(() => {
+    if (!formOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') handleCloseForm();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [formOpen, handleCloseForm]);
 
   const handleExportJson = () => {
     if (events.length === 0) return;
@@ -105,7 +130,9 @@ function App() {
     setJsonSignature(signatureAtExport);
     if (result === 'downloaded') {
       setShareHint(
-        'O JSON foi baixado e o WhatsApp foi aberto. Anexe esse arquivo na conversa. Não envie o PDF.'
+        SHOW_INTERNAL_TOOLS
+          ? 'O calendário foi baixado e o WhatsApp foi aberto. Anexe esse arquivo na conversa. Não envie o PDF.'
+          : 'O calendário foi baixado e o WhatsApp foi aberto. Anexe esse arquivo na conversa.'
       );
     }
   };
@@ -130,7 +157,7 @@ function App() {
     }
   };
 
-  const exportLabel = isJsonExported ? 'JSON exportado' : 'JSON ainda não exportado';
+  const exportLabel = isJsonExported ? 'Calendário enviado' : 'Ainda não enviado';
 
   return (
     <div className={`App${events.length > 0 ? ' has-export-bar' : ''}`}>
@@ -140,18 +167,20 @@ function App() {
           <h1>Calendário anual</h1>
           <p className="church-name">{churchName}</p>
         </div>
-        <div className="year-selector">
-          <label htmlFor="calendar-year">Ano</label>
-          <input
-            id="calendar-year"
-            type="number"
-            value={year}
-            onChange={(event) => setYear(parseInt(event.target.value, 10) || new Date().getFullYear())}
-            min="2020"
-            max="2100"
-            inputMode="numeric"
-            className="form-control-small"
-          />
+        <div className="header-actions">
+          <div className="year-selector">
+            <label htmlFor="calendar-year">Ano</label>
+            <input
+              id="calendar-year"
+              type="number"
+              value={year}
+              onChange={(event) => setYear(parseInt(event.target.value, 10) || new Date().getFullYear())}
+              min="2020"
+              max="2100"
+              inputMode="numeric"
+              className="form-control-small"
+            />
+          </div>
         </div>
       </header>
 
@@ -166,44 +195,28 @@ function App() {
           </li>
         </ul>
         <p className="status-message">
-          Envie o arquivo JSON pelo WhatsApp. Não envie o PDF.
+          {SHOW_INTERNAL_TOOLS
+            ? 'Envie o calendário pelo WhatsApp. Não envie o PDF.'
+            : 'Envie o calendário pelo WhatsApp.'}
         </p>
         {persisted && <p className="save-note">Salvo neste dispositivo</p>}
         {storageWarning && (
           <p className="save-note is-warning">
-            Não foi possível salvar neste dispositivo. Baixe o JSON para não perder o calendário.
+            Não foi possível salvar neste dispositivo. Baixe o calendário para não perdê-lo.
           </p>
         )}
       </div>
 
       <main className="app-main">
-        <div className="form-section">
-          <EventForm
-            event={editingEvent}
-            onSubmit={handleAddEvent}
-            onCancel={editingEvent ? handleCancelEdit : undefined}
-          />
-        </div>
-
         <div className="workspace">
-          <section className="export-panel">
-            <div className="export-panel-copy">
-              <p className="eyebrow">Arquivo para enviar</p>
-              <h2>Envie o JSON pelo WhatsApp</h2>
-              <p>
-                Toque em Enviar pelo WhatsApp, escolha a conversa e mande o arquivo JSON.
-                O PDF é só para impressão e não substitui o JSON.
-              </p>
-            </div>
-            <div className="export-panel-actions">
-              {events.length > 0 && (
-                <p className={`export-badge${isJsonExported ? ' is-exported' : ' is-pending'}`}>
-                  {exportLabel}
-                </p>
-              )}
+          <div className="action-bar">
+            <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
+              Adicionar evento
+            </button>
+            <div className="action-bar-send">
               <button
                 type="button"
-                className="btn btn-whatsapp btn-large"
+                className="btn btn-whatsapp"
                 onClick={handleShareWhatsApp}
                 disabled={events.length === 0}
               >
@@ -216,21 +229,23 @@ function App() {
                 onExport={handleExportJson}
                 exportDisabled={events.length === 0}
                 exportClassName="btn btn-secondary"
-                exportLabel="Baixar JSON"
+                exportLabel="Baixar calendário"
+                showRestore={SHOW_INTERNAL_TOOLS}
                 metadata={{ churchName, ministryName, year }}
               />
-              {shareHint && <p className="share-hint">{shareHint}</p>}
-              {events.length === 0 && (
-                <p className="export-waiting">
-                  Adicione pelo menos um evento para enviar o JSON.
-                </p>
-              )}
             </div>
-          </section>
+          </div>
+          {shareHint && <p className="share-hint">{shareHint}</p>}
+          {events.length === 0 && (
+            <p className="export-waiting">
+              Adicione pelo menos um evento para enviar o calendário.
+            </p>
+          )}
 
           <EventList
             events={events}
             year={year}
+            onAdd={handleOpenCreate}
             onEdit={handleEditEvent}
             onDelete={handleDeleteEvent}
           />
@@ -245,16 +260,17 @@ function App() {
               Limpar calendário
             </button>
             <p className="draft-note">
-              Limpar apaga os eventos salvos neste dispositivo. Baixe o JSON antes, se ainda
+              Limpar apaga os eventos salvos neste dispositivo. Baixe o calendário antes, se ainda
               for enviá-lo.
             </p>
           </section>
 
+          {SHOW_INTERNAL_TOOLS && (
           <details className="pdf-tools">
             <summary>PDF para impressão (opcional)</summary>
             <div className="pdf-tools-body">
               <p>
-                Não envie o PDF no lugar do JSON. Ele serve apenas para conferir ou imprimir
+                Não envie o PDF no lugar do calendário. Ele serve apenas para conferir ou imprimir
                 o calendário.
               </p>
               {events.length > 0 ? (
@@ -300,6 +316,7 @@ function App() {
               )}
             </div>
           </details>
+          )}
         </div>
       </main>
 
@@ -307,12 +324,30 @@ function App() {
         <div className="export-sticky">
           <div className="export-sticky-copy">
             <strong>{exportLabel}</strong>
-            <span>Envie o JSON pelo WhatsApp, não o PDF</span>
           </div>
           <button type="button" className="btn btn-whatsapp" onClick={handleShareWhatsApp}>
             <WhatsAppIcon />
-            WhatsApp
+            Enviar pelo WhatsApp
           </button>
+        </div>
+      )}
+
+      {formOpen && (
+        <div className="modal-backdrop" onClick={handleCloseForm}>
+          <div
+            className="modal modal-form"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="event-form-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <EventForm
+              key={editingEvent?.id ?? 'new'}
+              event={editingEvent}
+              onSubmit={handleAddEvent}
+              onCancel={handleCloseForm}
+            />
+          </div>
         </div>
       )}
 

@@ -125,8 +125,8 @@ export async function shareBackup(
 ): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const file = createBackupFile(events, metadata);
   const message = metadata?.year
-    ? `Calendário anual ${metadata.year}. Segue o arquivo JSON.`
-    : 'Calendário anual. Segue o arquivo JSON.';
+    ? `Calendário anual ${metadata.year}. Segue o arquivo do calendário.`
+    : 'Calendário anual. Segue o arquivo do calendário.';
   const fileToShare = shareableFile(file);
 
   if (fileToShare) {
@@ -143,7 +143,7 @@ export async function shareBackup(
   }
 
   downloadFile(file);
-  const whatsappText = `${message} O arquivo ${file.name} foi baixado neste aparelho. Anexe esse JSON na conversa. Não envie o PDF.`;
+  const whatsappText = `${message} O arquivo ${file.name} foi baixado neste aparelho. Anexe o calendário na conversa. Não envie o PDF.`;
   window.open(
     `https://wa.me/?text=${encodeURIComponent(whatsappText)}`,
     '_blank',

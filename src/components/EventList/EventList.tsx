@@ -1,11 +1,13 @@
-import React from 'react';
-import { Event, isRecurrentWorshipEvent, isMeetingEvent } from '../../types/event';
-import { formatRecurrencePT, formatDatePT, getMonthNamePT, expandRecurrentEvent } from '../../utils/dateUtils';
+import React, { useMemo, useState } from 'react';
+import { Event, MeetingEvent, isRecurrentWorshipEvent, isMeetingEvent } from '../../types/event';
+import { formatRecurrencePT, formatDatePT, getMonthNamePT } from '../../utils/dateUtils';
 import { conflictPartnerNames, findDraftConflicts } from '../../utils/eventOrganizer';
+import RecurrentCalendar from './RecurrentCalendar';
 
 interface EventListProps {
   events: Event[];
   year: number;
+  onAdd: () => void;
   onEdit: (event: Event) => void;
   onDelete: (eventId: string) => void;
 }
@@ -13,7 +15,7 @@ interface EventListProps {
 interface EventCardProps {
   title: string;
   typeLabel: string;
-  rows: { label: string; value: string }[];
+  meta: string;
   conflictWith?: string;
   onEdit: () => void;
   onDelete: () => void;
@@ -22,7 +24,7 @@ interface EventCardProps {
 const EventCard: React.FC<EventCardProps> = ({
   title,
   typeLabel,
-  rows,
+  meta,
   conflictWith,
   onEdit,
   onDelete,
@@ -31,26 +33,19 @@ const EventCard: React.FC<EventCardProps> = ({
     <header className="event-header">
       <h3>{title}</h3>
       <span className="event-type">{typeLabel}</span>
+      <div className="event-actions">
+        <button type="button" onClick={onEdit} className="btn btn-sm btn-secondary">
+          Editar
+        </button>
+        <button type="button" onClick={onDelete} className="btn btn-sm btn-danger">
+          Excluir
+        </button>
+      </div>
     </header>
+    {meta && <p className="event-meta">{meta}</p>}
     {conflictWith && (
       <p className="event-conflict">Conflito com {conflictWith}</p>
     )}
-    <dl className="event-details">
-      {rows.map((row) => (
-        <div key={row.label}>
-          <dt>{row.label}</dt>
-          <dd>{row.value}</dd>
-        </div>
-      ))}
-    </dl>
-    <div className="event-actions">
-      <button type="button" onClick={onEdit} className="btn btn-sm btn-secondary">
-        Editar
-      </button>
-      <button type="button" onClick={onDelete} className="btn btn-sm btn-danger">
-        Excluir
-      </button>
-    </div>
   </article>
 );
 
@@ -59,15 +54,7 @@ function monthTitle(month: number): string {
   return name.charAt(0) + name.slice(1).toLowerCase();
 }
 
-function monthsInYear(event: Event, year: number): number[] {
-  if (isRecurrentWorshipEvent(event)) {
-    const months = new Set<number>();
-    expandRecurrentEvent(event, year).forEach((item) => {
-      if (item.date.getFullYear() === year) months.add(item.date.getMonth());
-    });
-    return Array.from(months).sort((a, b) => a - b);
-  }
-
+function monthsInYear(event: MeetingEvent, year: number): number[] {
   const end = event.endDate ?? event.startDate;
   if (end.getFullYear() < year || event.startDate.getFullYear() > year) return [];
 
@@ -78,19 +65,15 @@ function monthsInYear(event: Event, year: number): number[] {
   return months;
 }
 
-function compareInMonth(a: Event, b: Event): number {
-  const aWorship = isRecurrentWorshipEvent(a);
-  const bWorship = isRecurrentWorshipEvent(b);
-  if (aWorship !== bWorship) return aWorship ? -1 : 1;
-  if (isMeetingEvent(a) && isMeetingEvent(b)) {
-    return a.startDate.getTime() - b.startDate.getTime();
-  }
+function compareDated(a: MeetingEvent, b: MeetingEvent): number {
+  const byDate = a.startDate.getTime() - b.startDate.getTime();
+  if (byDate !== 0) return byDate;
   return a.name.localeCompare(b.name, 'pt');
 }
 
-function groupByMonth(events: Event[], year: number) {
-  const byMonth = new Map<number, Event[]>();
-  const outsideYear: Event[] = [];
+function groupByMonth(events: MeetingEvent[], year: number) {
+  const byMonth = new Map<number, MeetingEvent[]>();
+  const outsideYear: MeetingEvent[] = [];
 
   events.forEach((event) => {
     const months = monthsInYear(event, year);
@@ -108,11 +91,15 @@ function groupByMonth(events: Event[], year: number) {
   const groups = Array.from(byMonth.keys()).sort((a, b) => a - b).map((month) => ({
     key: String(month),
     title: monthTitle(month),
-    events: byMonth.get(month)!.sort(compareInMonth),
+    events: byMonth.get(month)!.sort(compareDated),
   }));
 
-  outsideYear.sort(compareInMonth);
+  outsideYear.sort(compareDated);
   return { groups, outsideYear };
+}
+
+function joinMeta(parts: Array<string | undefined>): string {
+  return parts.filter((part): part is string => Boolean(part && part.trim())).join(' · ');
 }
 
 function eventCardProps(event: Event) {
@@ -120,35 +107,49 @@ function eventCardProps(event: Event) {
     return {
       title: event.name,
       typeLabel: 'Culto',
-      rows: [
-        { label: 'Local', value: event.location },
-        { label: 'Recorrência', value: formatRecurrencePT(event) },
-        { label: 'Horário', value: event.time || '—' },
-        { label: 'Departamento', value: event.department || '—' },
-      ],
+      meta: joinMeta([event.location, formatRecurrencePT(event), event.time, event.department]),
     };
   }
+
+  const dateLabel = event.endDate
+    ? `${formatDatePT(event.startDate)} – ${formatDatePT(event.endDate)}`
+    : formatDatePT(event.startDate);
 
   return {
     title: event.name,
     typeLabel: 'Evento',
-    rows: [
-      {
-        label: 'Data',
-        value: event.endDate
-          ? `${formatDatePT(event.startDate)} – ${formatDatePT(event.endDate)}`
-          : formatDatePT(event.startDate),
-      },
-      { label: 'Horário', value: event.hour || '—' },
-      { label: 'Local', value: event.location || '—' },
-      { label: 'Departamento', value: event.department || '—' },
-    ],
+    meta: joinMeta([dateLabel, event.hour, event.location, event.department]),
   };
 }
 
-const EventList: React.FC<EventListProps> = ({ events, year, onEdit, onDelete }) => {
+type DraftTab = 'recurrent' | 'dated';
+
+const EventList: React.FC<EventListProps> = ({ events, year, onAdd, onEdit, onDelete }) => {
   const conflicts = findDraftConflicts(events, year);
-  const { groups, outsideYear } = groupByMonth(events, year);
+  const recurrent = useMemo(() => events.filter(isRecurrentWorshipEvent), [events]);
+  const dated = useMemo(() => events.filter(isMeetingEvent), [events]);
+  const [tab, setTab] = useState<DraftTab>(
+    recurrent.length > 0 || dated.length === 0 ? 'recurrent' : 'dated'
+  );
+  const conflictIds = useMemo(
+    () => new Set(conflicts.flatMap((conflict) => conflict.eventIds)),
+    [conflicts]
+  );
+  const { groups, outsideYear } = groupByMonth(dated, year);
+
+  const renderEventCards = (items: Event[]) => (
+    <div className="events-grid">
+      {items.map((event) => (
+        <EventCard
+          key={event.id}
+          {...eventCardProps(event)}
+          conflictWith={conflictPartnerNames(conflicts, event.id)}
+          onEdit={() => onEdit(event)}
+          onDelete={() => onDelete(event.id)}
+        />
+      ))}
+    </div>
+  );
 
   return (
     <div className="event-list">
@@ -172,48 +173,106 @@ const EventList: React.FC<EventListProps> = ({ events, year, onEdit, onDelete })
         </section>
       )}
 
-      {groups.map((group) => (
-        <section className="event-section" key={group.key}>
-          <h3>
-            {group.title} ({group.events.length})
-          </h3>
-          <div className="events-grid">
-            {group.events.map((event) => (
-              <EventCard
-                key={event.id}
-                {...eventCardProps(event)}
-                conflictWith={conflictPartnerNames(conflicts, event.id)}
-                onEdit={() => onEdit(event)}
-                onDelete={() => onDelete(event.id)}
-              />
-            ))}
+      {events.length > 0 && (
+        <>
+          <div
+            className="draft-tabs"
+            role="tablist"
+            aria-label="Tipo de evento"
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+              event.preventDefault();
+              const next: DraftTab = tab === 'recurrent' ? 'dated' : 'recurrent';
+              setTab(next);
+              const target = document.getElementById(
+                next === 'recurrent' ? 'draft-tab-cultos' : 'draft-tab-eventos'
+              );
+              target?.focus();
+            }}
+          >
+            <button
+              type="button"
+              id="draft-tab-cultos"
+              className={`draft-tab${tab === 'recurrent' ? ' is-selected' : ''}`}
+              role="tab"
+              aria-selected={tab === 'recurrent'}
+              aria-controls="draft-panel-cultos"
+              tabIndex={tab === 'recurrent' ? 0 : -1}
+              onClick={() => setTab('recurrent')}
+            >
+              Cultos ({recurrent.length})
+            </button>
+            <button
+              type="button"
+              id="draft-tab-eventos"
+              className={`draft-tab${tab === 'dated' ? ' is-selected' : ''}`}
+              role="tab"
+              aria-selected={tab === 'dated'}
+              aria-controls="draft-panel-eventos"
+              tabIndex={tab === 'dated' ? 0 : -1}
+              onClick={() => setTab('dated')}
+            >
+              Eventos ({dated.length})
+            </button>
           </div>
-        </section>
-      ))}
 
-      {outsideYear.length > 0 && (
-        <section className="event-section">
-          <h3>
-            Fora de {year} ({outsideYear.length})
-          </h3>
-          <div className="events-grid">
-            {outsideYear.map((event) => (
-              <EventCard
-                key={event.id}
-                {...eventCardProps(event)}
-                conflictWith={conflictPartnerNames(conflicts, event.id)}
-                onEdit={() => onEdit(event)}
-                onDelete={() => onDelete(event.id)}
+          <div
+            id="draft-panel-cultos"
+            role="tabpanel"
+            aria-labelledby="draft-tab-cultos"
+            hidden={tab !== 'recurrent'}
+          >
+            {recurrent.length > 0 ? (
+              <RecurrentCalendar
+                events={recurrent}
+                year={year}
+                conflictIds={conflictIds}
+                renderEvents={renderEventCards}
               />
-            ))}
+            ) : (
+              <p className="calendar-empty">Nenhum culto recorrente.</p>
+            )}
           </div>
-        </section>
+
+          <div
+            id="draft-panel-eventos"
+            role="tabpanel"
+            aria-labelledby="draft-tab-eventos"
+            hidden={tab !== 'dated'}
+          >
+            {groups.length === 0 && outsideYear.length === 0 ? (
+              <p className="calendar-empty">Nenhum evento com data marcada.</p>
+            ) : (
+              <>
+                {groups.map((group) => (
+                  <section className="event-section" key={group.key}>
+                    <h3>
+                      {group.title} ({group.events.length})
+                    </h3>
+                    {renderEventCards(group.events)}
+                  </section>
+                ))}
+                {outsideYear.length > 0 && (
+                  <section className="event-section">
+                    <h3>
+                      Fora de {year} ({outsideYear.length})
+                    </h3>
+                    {renderEventCards(outsideYear)}
+                  </section>
+                )}
+              </>
+            )}
+          </div>
+        </>
       )}
 
       {events.length === 0 && (
         <div className="event-empty">
           <p>Nenhum evento no rascunho.</p>
-          <p>Use o formulário para montar o calendário. Quando terminar, envie o JSON pelo WhatsApp.</p>
+          <p>Toque em Adicionar evento para montar o calendário. Quando terminar, envie o calendário pelo WhatsApp.</p>
+          <button type="button" className="btn btn-primary" onClick={onAdd}>
+            Adicionar evento
+          </button>
         </div>
       )}
     </div>

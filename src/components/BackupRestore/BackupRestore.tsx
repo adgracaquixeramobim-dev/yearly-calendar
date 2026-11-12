@@ -9,6 +9,7 @@ interface BackupRestoreProps {
   exportDisabled?: boolean;
   exportClassName?: string;
   exportLabel?: string;
+  showRestore?: boolean;
   metadata?: {
     churchName?: string;
     ministryName?: string;
@@ -22,7 +23,8 @@ const BackupRestore: React.FC<BackupRestoreProps> = ({
   onExport,
   exportDisabled = false,
   exportClassName = 'btn btn-primary btn-large',
-  exportLabel = 'Baixar JSON',
+  exportLabel = 'Baixar calendário',
+  showRestore = false,
   metadata,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -80,16 +82,20 @@ const BackupRestore: React.FC<BackupRestoreProps> = ({
       >
         {exportLabel}
       </button>
-      <button type="button" onClick={handleRestoreClick} className="btn btn-secondary">
-        Restaurar JSON
-      </button>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".json"
-        onChange={handleFileChange}
-        style={{ display: 'none' }}
-      />
+      {showRestore && (
+        <>
+          <button type="button" onClick={handleRestoreClick} className="btn btn-secondary">
+            Restaurar calendário
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json"
+            onChange={handleFileChange}
+            style={{ display: 'none' }}
+          />
+        </>
+      )}
     </div>
   );
 };
