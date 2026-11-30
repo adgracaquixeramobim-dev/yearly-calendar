@@ -27,14 +27,11 @@ export function getDatesForDayOfWeekInMonth(
 }
 
 /**
- * Get the week number of month for a date (1st, 2nd, 3rd, 4th, or 5th)
+ * Get which occurrence of its weekday a date is within its month (1st, 2nd, 3rd, 4th, or 5th).
+ * E.g. the 4th Thursday is always day 22-28, regardless of the weekday the month starts on.
  */
 export function getWeekOfMonth(date: Date): number {
-  const firstDay = new Date(date.getFullYear(), date.getMonth(), 1);
-  const dayOfWeek = getDay(firstDay);
-  const dayOfMonth = getDate(date);
-  
-  return Math.ceil((dayOfMonth + dayOfWeek) / 7);
+  return Math.ceil(getDate(date) / 7);
 }
 
 /**

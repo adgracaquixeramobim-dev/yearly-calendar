@@ -54,6 +54,7 @@ const EventForm: React.FC<EventFormProps> = ({ event, onSubmit, onCancel }) => {
     { value: 'INF', label: 'INF - Infantil' },
     { value: 'EBD', label: 'EBD - Escola Bíblica Dominical' },
     { value: 'FAM', label: 'FAM - Família' },
+    { value: 'ASO', label: 'ASO - Assistência Social' },
     { value: '', label: 'Nenhum' },
   ];
 
