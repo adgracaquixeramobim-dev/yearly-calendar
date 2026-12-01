@@ -8,7 +8,7 @@ import ConfirmClear from './components/ConfirmClear/ConfirmClear';
 import { exportBackup, shareBackup } from './utils/backupRestore';
 import { downloadCalendarPdf } from './utils/downloadPdf';
 import { draftSignature, loadDraft, saveDraft } from './utils/storage';
-import { SHOW_INTERNAL_TOOLS } from './config';
+import { SHOW_INTERNAL_TOOLS, DEFAULT_CALENDAR_YEAR } from './config';
 import './App.css';
 
 function App() {
@@ -16,7 +16,7 @@ function App() {
   const [events, setEvents] = useState<Event[]>(initialDraft?.events ?? []);
   const [editingEvent, setEditingEvent] = useState<Event | undefined>();
   const [showPDFPreview, setShowPDFPreview] = useState(false);
-  const [year, setYear] = useState(initialDraft?.year ?? new Date().getFullYear());
+  const [year, setYear] = useState(initialDraft?.year ?? DEFAULT_CALENDAR_YEAR);
   const [jsonSignature, setJsonSignature] = useState<string | null>(
     initialDraft?.jsonSignature ?? null
   );
@@ -174,7 +174,7 @@ function App() {
               id="calendar-year"
               type="number"
               value={year}
-              onChange={(event) => setYear(parseInt(event.target.value, 10) || new Date().getFullYear())}
+              onChange={(event) => setYear(parseInt(event.target.value, 10) || DEFAULT_CALENDAR_YEAR)}
               min="2020"
               max="2100"
               inputMode="numeric"
@@ -344,6 +344,7 @@ function App() {
             <EventForm
               key={editingEvent?.id ?? 'new'}
               event={editingEvent}
+              year={year}
               onSubmit={handleAddEvent}
               onCancel={handleCloseForm}
             />

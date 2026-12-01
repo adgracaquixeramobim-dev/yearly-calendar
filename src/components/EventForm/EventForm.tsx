@@ -6,11 +6,14 @@ import { parseCalendarDate, toCalendarDateString } from '../../utils/dateUtils';
 
 interface EventFormProps {
   event?: Event;
+  year: number;
   onSubmit: (event: Event) => void;
   onCancel?: () => void;
 }
 
-const EventForm: React.FC<EventFormProps> = ({ event, onSubmit, onCancel }) => {
+const EventForm: React.FC<EventFormProps> = ({ event, year, onSubmit, onCancel }) => {
+  const minDate = `${year}-01-01`;
+  const maxDate = `${year}-12-31`;
   const [eventType, setEventType] = useState<'recurrent-worship' | 'meeting-event'>(
     event ? (isRecurrentWorshipEvent(event) ? 'recurrent-worship' : 'meeting-event') : 'recurrent-worship'
   );
@@ -233,6 +236,7 @@ const EventForm: React.FC<EventFormProps> = ({ event, onSubmit, onCancel }) => {
               value={recurrence}
               onChange={setRecurrence}
               enabled={true}
+              year={year}
             />
           </div>
 
@@ -272,6 +276,8 @@ const EventForm: React.FC<EventFormProps> = ({ event, onSubmit, onCancel }) => {
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
+              min={minDate}
+              max={maxDate}
               required
               className="form-control"
             />
@@ -284,7 +290,8 @@ const EventForm: React.FC<EventFormProps> = ({ event, onSubmit, onCancel }) => {
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              min={startDate}
+              min={startDate || minDate}
+              max={maxDate}
               className="form-control"
             />
             <small className="form-text text-muted">

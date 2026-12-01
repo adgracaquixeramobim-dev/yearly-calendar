@@ -6,12 +6,14 @@ interface RecurrenceSelectorProps {
   value?: RecurrencePattern;
   onChange: (pattern: RecurrencePattern | undefined) => void;
   enabled: boolean;
+  year: number;
 }
 
 const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({
   value,
   onChange,
   enabled,
+  year,
 }) => {
   const [type, setType] = useState<'daily' | 'weekly' | 'monthly' | 'custom'>(
     value?.type || 'weekly'
@@ -142,6 +144,8 @@ const RecurrenceSelector: React.FC<RecurrenceSelectorProps> = ({
           type="date"
           value={endDate}
           onChange={(e) => setEndDate(e.target.value)}
+          min={`${year}-01-01`}
+          max={`${year}-12-31`}
           className="form-control"
         />
       </div>
