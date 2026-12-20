@@ -7,9 +7,10 @@ import RecurrentCalendar from './RecurrentCalendar';
 interface EventListProps {
   events: Event[];
   year: number;
-  onAdd: () => void;
-  onEdit: (event: Event) => void;
-  onDelete: (eventId: string) => void;
+  onAdd?: () => void;
+  onEdit?: (event: Event) => void;
+  onDelete?: (eventId: string) => void;
+  title?: string;
 }
 
 interface EventCardProps {
@@ -17,8 +18,8 @@ interface EventCardProps {
   typeLabel: string;
   meta: string;
   conflictWith?: string;
-  onEdit: () => void;
-  onDelete: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }
 
 const EventCard: React.FC<EventCardProps> = ({
@@ -33,14 +34,20 @@ const EventCard: React.FC<EventCardProps> = ({
     <header className="event-header">
       <h3>{title}</h3>
       <span className="event-type">{typeLabel}</span>
-      <div className="event-actions">
-        <button type="button" onClick={onEdit} className="btn btn-sm btn-secondary">
-          Editar
-        </button>
-        <button type="button" onClick={onDelete} className="btn btn-sm btn-danger">
-          Excluir
-        </button>
-      </div>
+      {(onEdit || onDelete) && (
+        <div className="event-actions">
+          {onEdit && (
+            <button type="button" onClick={onEdit} className="btn btn-sm btn-secondary">
+              Editar
+            </button>
+          )}
+          {onDelete && (
+            <button type="button" onClick={onDelete} className="btn btn-sm btn-danger">
+              Excluir
+            </button>
+          )}
+        </div>
+      )}
     </header>
     {meta && <p className="event-meta">{meta}</p>}
     {conflictWith && (
@@ -124,7 +131,14 @@ function eventCardProps(event: Event) {
 
 type DraftTab = 'recurrent' | 'dated';
 
-const EventList: React.FC<EventListProps> = ({ events, year, onAdd, onEdit, onDelete }) => {
+const EventList: React.FC<EventListProps> = ({
+  events,
+  year,
+  onAdd,
+  onEdit,
+  onDelete,
+  title = 'Rascunho',
+}) => {
   const conflicts = findDraftConflicts(events, year);
   const recurrent = useMemo(() => events.filter(isRecurrentWorshipEvent), [events]);
   const dated = useMemo(() => events.filter(isMeetingEvent), [events]);
@@ -144,8 +158,8 @@ const EventList: React.FC<EventListProps> = ({ events, year, onAdd, onEdit, onDe
           key={event.id}
           {...eventCardProps(event)}
           conflictWith={conflictPartnerNames(conflicts, event.id)}
-          onEdit={() => onEdit(event)}
-          onDelete={() => onDelete(event.id)}
+          onEdit={onEdit ? () => onEdit(event) : undefined}
+          onDelete={onDelete ? () => onDelete(event.id) : undefined}
         />
       ))}
     </div>
@@ -153,7 +167,9 @@ const EventList: React.FC<EventListProps> = ({ events, year, onAdd, onEdit, onDe
 
   return (
     <div className="event-list">
-      <h2>Rascunho ({events.length})</h2>
+      <h2>
+        {title} ({events.length})
+      </h2>
 
       {events.length > 0 && (
         <section className={`conflict-summary${conflicts.length > 0 ? ' has-conflicts' : ' is-clear'}`}>
@@ -270,9 +286,11 @@ const EventList: React.FC<EventListProps> = ({ events, year, onAdd, onEdit, onDe
         <div className="event-empty">
           <p>Nenhum evento no rascunho.</p>
           <p>Toque em Adicionar evento para montar o calendário. Quando terminar, envie o calendário pelo WhatsApp.</p>
-          <button type="button" className="btn btn-primary" onClick={onAdd}>
-            Adicionar evento
-          </button>
+          {onAdd && (
+            <button type="button" className="btn btn-primary" onClick={onAdd}>
+              Adicionar evento
+            </button>
+          )}
         </div>
       )}
     </div>
