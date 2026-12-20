@@ -118,7 +118,7 @@ function eventCardProps(event: Event) {
     };
   }
 
-  const dateLabel = event.endDate
+  const dateLabel = event.endDate && event.endDate.getTime() !== event.startDate.getTime()
     ? `${formatDatePT(event.startDate)} – ${formatDatePT(event.endDate)}`
     : formatDatePT(event.startDate);
 

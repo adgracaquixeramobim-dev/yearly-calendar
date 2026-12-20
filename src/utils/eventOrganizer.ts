@@ -161,7 +161,8 @@ export function organizeMeetingsByMonth(
       day: startDay,
       name: event.name,
       department: event.department,
-      endDay: endDay && endMonth === startMonth ? endDay : undefined,
+      // A one-day event (end date equal to start date) shows a single day, not "13 A 13".
+      endDay: endDay && endMonth === startMonth && endDay !== startDay ? endDay : undefined,
       location: event.location,
       hour: event.hour,
     });
