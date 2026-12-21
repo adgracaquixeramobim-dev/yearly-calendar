@@ -140,8 +140,8 @@ export function organizeRecurrentWorshipByLocation(
 export function organizeMeetingsByMonth(
   events: MeetingEvent[],
   year: number
-): Map<number, Array<{ day: number; name: string; department?: string; endDay?: number; location?: string; hour?: string }>> {
-  const monthlyMap = new Map<number, Array<{ day: number; name: string; department?: string; endDay?: number; location?: string; hour?: string }>>();
+): Map<number, Array<{ id: string; day: number; name: string; department?: string; endDay?: number; location?: string; hour?: string }>> {
+  const monthlyMap = new Map<number, Array<{ id: string; day: number; name: string; department?: string; endDay?: number; location?: string; hour?: string }>>();
 
   events.forEach((event) => {
     const startMonth = getMonth(event.startDate);
@@ -158,6 +158,7 @@ export function organizeMeetingsByMonth(
     }
 
     monthlyMap.get(startMonth)!.push({
+      id: event.id,
       day: startDay,
       name: event.name,
       department: event.department,

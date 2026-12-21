@@ -13,8 +13,15 @@ import {
   organizeMeetingsByMonth,
   type RecurrentWorshipEntry,
 } from './eventOrganizer';
-import { getMonthNamePT } from './dateUtils';
+import { formatDatePT, getMonthNamePT } from './dateUtils';
 import { LOGO_BASE64 } from './logoBase64';
+import {
+  buildReviewData,
+  worshipCellKey,
+  type ParsedQuestion,
+  type PdfVariant,
+  type ReviewData,
+} from './reviewNotes';
 
 const styles = StyleSheet.create({
   page: {
@@ -94,6 +101,86 @@ const styles = StyleSheet.create({
   tableCellHighlighted: {
     backgroundColor: '#ffff00',
   },
+  tableCellQuestion: {
+    backgroundColor: '#ffd9a8',
+  },
+  reviewLabel: {
+    color: '#c00000',
+    fontFamily: 'Helvetica-Bold',
+  },
+  // Banner and legend sit in the page margins so the review version keeps the final layout.
+  reviewBanner: {
+    position: 'absolute',
+    top: 9,
+    left: 34,
+    right: 34,
+    borderWidth: 1,
+    borderColor: '#c00000',
+    borderStyle: 'solid',
+    color: '#c00000',
+    fontSize: 8,
+    fontFamily: 'Helvetica-Bold',
+    textAlign: 'center',
+    paddingVertical: 3,
+  },
+  reviewLegend: {
+    position: 'absolute',
+    bottom: 12,
+    left: 34,
+    right: 34,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    fontSize: 6.5,
+  },
+  reviewLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 6,
+  },
+  reviewSwatch: {
+    width: 8,
+    height: 8,
+    marginRight: 3,
+    borderWidth: 0.5,
+    borderColor: '#000000',
+    borderStyle: 'solid',
+  },
+  reviewSectionTitle: {
+    fontSize: 10,
+    fontFamily: 'Helvetica-Bold',
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  reviewGroupTitle: {
+    fontSize: 8.5,
+    fontFamily: 'Helvetica-Bold',
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  reviewItem: {
+    flexDirection: 'row',
+    marginBottom: 5,
+  },
+  reviewItemLabel: {
+    width: 26,
+    fontSize: 8,
+    color: '#c00000',
+    fontFamily: 'Helvetica-Bold',
+  },
+  reviewItemBody: {
+    flex: 1,
+    fontSize: 8,
+    lineHeight: 1.35,
+  },
+  reviewItemMeta: {
+    fontSize: 7,
+    color: '#555555',
+    marginTop: 1,
+  },
+  reviewEmpty: {
+    fontSize: 8,
+    color: '#555555',
+  },
   tableCellDay: {
     width: '33.8pt',
   },
@@ -122,6 +209,42 @@ interface PDFDocumentProps {
   churchName?: string;
   ministryName?: string;
   detectConflicts?: boolean;
+  /** "review" highlights conflicts and pending questions and adds a review page; "final" is clean. */
+  variant?: PdfVariant;
+  /** Questions from perguntas-pendentes.txt, shown only in the review version. */
+  pendingQuestions?: ParsedQuestion[];
+}
+
+const ReviewBanner: React.FC = () => (
+  <Text style={styles.reviewBanner} fixed>
+    VERSÃO PARA REVISÃO – NÃO É A VERSÃO FINAL – NÃO DIVULGAR
+  </Text>
+);
+
+const ReviewLegend: React.FC = () => (
+  <View style={styles.reviewLegend} fixed>
+    <View style={styles.reviewLegendItem}>
+      <View style={[styles.reviewSwatch, styles.tableCellHighlighted]} />
+      <Text>Conflito (C1, C2…)</Text>
+    </View>
+    <View style={styles.reviewLegendItem}>
+      <View style={[styles.reviewSwatch, styles.tableCellQuestion]} />
+      <Text>Pergunta pendente (P1, P2…)</Text>
+    </View>
+    <Text style={{ marginLeft: 6 }}>Detalhes na última página.</Text>
+  </View>
+);
+
+function withLabels(text: string, labels: string[] | undefined, show: boolean): React.ReactNode {
+  if (!show || !labels || labels.length === 0) return text;
+  // On its own line: the cells are narrow and a label split across lines is hard to read.
+  return (
+    <>
+      {text}
+      {'\n'}
+      <Text style={styles.reviewLabel}>[{labels.join(', ')}]</Text>
+    </>
+  );
 }
 
 export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
@@ -130,7 +253,18 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
   churchName = 'Igreja Evangélica Assembleia de Deus no Brasil',
   ministryName = 'Ministério da Graça',
   detectConflicts = false,
+  variant = 'final',
+  pendingQuestions = [],
 }) => {
+  const isReview = variant === 'review';
+  const highlightConflicts = isReview || detectConflicts;
+  const review: ReviewData | null = isReview
+    ? buildReviewData(events, year, pendingQuestions)
+    : null;
+  const eventsById = new Map(events.map((event) => [event.id, event]));
+  const footerText = isReview
+    ? `Versão para revisão gerada em ${new Date().toLocaleDateString('pt-BR')}`
+    : `Calendário gerado em ${new Date().toLocaleDateString('pt-BR')}`;
   const recurrentWorshipEvents = events.filter(isRecurrentWorshipEvent);
   const meetingEvents = events.filter(isMeetingEvent);
 
@@ -150,6 +284,7 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
   return (
     <Document>
       <Page size="A4" style={styles.page}>
+        {isReview && <ReviewBanner />}
         <View style={styles.header}>
           <Image
             style={styles.logo}
@@ -159,6 +294,7 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
           <Text style={styles.subtitle}>- {ministryName} -</Text>
           <Text style={styles.subtitle}>Calendário de Cultos – {year} – Quixeramobim</Text>
         </View>
+        {isReview && <ReviewLegend />}
 
         {locations.length > 0 && (
           <View>
@@ -259,8 +395,12 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                               });
                               return Array.from(byTime.values()).some((n) => n >= 2);
                             })();
-                            const shouldHighlight = detectConflicts && hasConflict;
+                            const shouldHighlight = highlightConflicts && hasConflict;
                             const eventNames = entries.map((e) => e.name).join(', ');
+                            const cellLabels =
+                              location && hasEvents
+                                ? review?.labelsByWorshipCell.get(worshipCellKey(location, pattern))
+                                : undefined;
                             return (
                               <React.Fragment key={location || `empty-${idx}`}>
                                 <View style={[
@@ -275,7 +415,7 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                                   { width: '119.2pt' },
                                   ...(shouldHighlight ? [styles.tableCellHighlighted] : [])
                                 ]}>
-                                  <Text>{hasEvents ? eventNames : ''}</Text>
+                                  <Text>{hasEvents ? withLabels(eventNames, cellLabels, isReview) : ''}</Text>
                                 </View>
                               </React.Fragment>
                             );
@@ -291,12 +431,13 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
         )}
 
         <View style={styles.footer}>
-          <Text>Calendário gerado em {new Date().toLocaleDateString('pt-BR')}</Text>
+          <Text>{footerText}</Text>
         </View>
       </Page>
 
       {meetingsByMonth.size > 0 && (
         <Page size="A4" style={styles.page}>
+          {isReview && <ReviewBanner />}
           <View style={styles.header}>
             <Image
               style={styles.logo}
@@ -306,6 +447,7 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
             <Text style={styles.subtitle}>- {ministryName} -</Text>
             <Text style={styles.subtitle}>Calendário de Cultos – {year} – Quixeramobim</Text>
           </View>
+          {isReview && <ReviewLegend />}
 
           <View style={{ marginTop: 15 }}>
             <Text style={styles.sectionTitle}>Calendário de Reuniões e Eventos – {year}</Text>
@@ -379,11 +521,14 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                           
                           if (event) {
                             const key = `${month}-${event.day}-${event.location || ''}-${event.hour ?? ''}`;
-                            const shouldHighlight = detectConflicts && duplicateMap.has(key) && duplicateMap.get(key)!.has(eventIndex);
+                            const shouldHighlight = highlightConflicts && duplicateMap.has(key) && duplicateMap.get(key)!.has(eventIndex);
+                            const hasQuestion = Boolean(review?.questionEventIds.has(event.id));
                             
                             return {
                               month,
+                              id: event.id,
                               hasEvent: true,
+                              hasQuestion,
                               day: event.day,
                               endDay: event.endDay,
                               name: event.name,
@@ -395,7 +540,9 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                           
                           return {
                             month,
+                            id: '',
                             hasEvent: false,
+                            hasQuestion: false,
                             day: '',
                             endDay: undefined,
                             name: '',
@@ -413,33 +560,39 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                       
                       return rows.map((rowContent, rowIndex) => (
                         <View key={rowIndex} style={styles.tableRow} wrap={false}>
-                          {rowContent.map(({ month, hasEvent, day, endDay, name, location, department, shouldHighlight }) => {
+                          {rowContent.map(({ month, id, hasEvent, hasQuestion, day, endDay, name, location, department, shouldHighlight }) => {
                             const dayDisplay = hasEvent 
                               ? (endDay ? `${day} A ${endDay}` : day.toString())
                               : '';
-                            const nameDisplay = hasEvent 
+                            const nameText = hasEvent 
                               ? (location ? `${name} (${location})` : name)
                               : '';
+                            const nameDisplay = withLabels(nameText, review?.labelsByEvent.get(id), isReview);
+                            const cellHighlight = shouldHighlight
+                              ? [styles.tableCellHighlighted]
+                              : hasQuestion
+                                ? [styles.tableCellQuestion]
+                                : [];
                             return (
                               <React.Fragment key={month}>
                                 <View style={[
                                   styles.tableCell, 
                                   styles.tableCellDay,
-                                  ...(shouldHighlight ? [styles.tableCellHighlighted] : [])
+                                  ...cellHighlight
                                 ]}>
                                   <Text>{dayDisplay}</Text>
                                 </View>
                                 <View style={[
                                   styles.tableCell, 
                                   styles.tableCellMonth,
-                                  ...(shouldHighlight ? [styles.tableCellHighlighted] : [])
+                                  ...cellHighlight
                                 ]}>
                                   <Text>{nameDisplay}</Text>
                                 </View>
                                 <View style={[
                                   styles.tableCell, 
                                   styles.tableCellDep,
-                                  ...(shouldHighlight ? [styles.tableCellHighlighted] : [])
+                                  ...cellHighlight
                                 ]}>
                                   <Text>{hasEvent ? department : ''}</Text>
                                 </View>
@@ -456,10 +609,110 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
           </View>
 
           <View style={styles.footer}>
-            <Text>Calendário gerado em {new Date().toLocaleDateString('pt-BR')}</Text>
+            <Text>{footerText}</Text>
           </View>
         </Page>
       )}
+
+      {review && (
+        <ReviewPage review={review} eventsById={eventsById} year={year} footerText={footerText} />
+      )}
     </Document>
+  );
+};
+
+function describeEvent(event: Event | undefined): string {
+  if (!event) return '';
+  if (isMeetingEvent(event)) {
+    const start = formatDatePT(event.startDate).slice(0, 5);
+    const end = event.endDate ? formatDatePT(event.endDate).slice(0, 5) : start;
+    const days = end !== start ? `${start} a ${end}` : start;
+    const place = event.location ? ` (${event.location})` : '';
+    const hour = event.hour ? ` às ${event.hour}` : '';
+    return `${days} – ${event.name}${place}${hour}`;
+  }
+  return `${event.name} (${event.location})`;
+}
+
+interface ReviewPageProps {
+  review: ReviewData;
+  eventsById: Map<string, Event>;
+  year: number;
+  footerText: string;
+}
+
+const ReviewPage: React.FC<ReviewPageProps> = ({ review, eventsById, year, footerText }) => {
+  const sections: Array<{ section: string; questions: ReviewData['questions'] }> = [];
+  review.questions.forEach((question) => {
+    const last = sections[sections.length - 1];
+    if (last && last.section === question.section) {
+      last.questions.push(question);
+    } else {
+      sections.push({ section: question.section, questions: [question] });
+    }
+  });
+
+  return (
+    <Page size="A4" style={styles.page}>
+      <ReviewBanner />
+      <Text style={[styles.title, { fontFamily: 'Helvetica-Bold' }]}>Revisão do calendário {year}</Text>
+
+      <Text style={styles.reviewSectionTitle}>Conflitos ({review.conflicts.length})</Text>
+      {review.conflicts.length === 0 ? (
+        <Text style={styles.reviewEmpty}>Nenhum conflito encontrado.</Text>
+      ) : (
+        review.conflicts.map((conflict) => (
+          <View key={conflict.label} style={styles.reviewItem} wrap={false}>
+            <Text style={styles.reviewItemLabel}>{conflict.label}</Text>
+            <View style={styles.reviewItemBody}>
+              <Text>{conflict.summary}</Text>
+              <Text style={styles.reviewItemMeta}>
+                {conflict.worshipCell
+                  ? 'Cultos fixos no mesmo local, dia e horário: '
+                  : 'Mesmo local, dia e horário: '}
+                {conflict.eventNames.join(' • ')}
+              </Text>
+            </View>
+          </View>
+        ))
+      )}
+
+      <Text style={styles.reviewSectionTitle}>Perguntas pendentes ({review.questions.length})</Text>
+      {review.questions.length === 0 ? (
+        <Text style={styles.reviewEmpty}>
+          Nenhuma pergunta carregada. Para incluir as perguntas, carregue o arquivo
+          perguntas-pendentes.txt na página de visualização.
+        </Text>
+      ) : (
+        sections.map(({ section, questions }) => (
+          <View key={section || 'sem-secao'}>
+            <Text style={styles.reviewGroupTitle} minPresenceAhead={30}>
+              {section || 'Sem seção'}
+            </Text>
+            {questions.map((question) => (
+              <View key={question.label} style={styles.reviewItem} wrap={false}>
+                <Text style={styles.reviewItemLabel}>{question.label}</Text>
+                <View style={styles.reviewItemBody}>
+                  <Text>
+                    {question.number}. {question.text}
+                  </Text>
+                  <Text style={styles.reviewItemMeta}>
+                    {question.eventIds.length > 0
+                      ? `No calendário: ${question.eventIds
+                          .map((id) => describeEvent(eventsById.get(id)))
+                          .join(' • ')}`
+                      : 'Não está marcada no calendário (nenhum evento correspondente encontrado).'}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        ))
+      )}
+
+      <View style={styles.footer} fixed>
+        <Text>{footerText}</Text>
+      </View>
+    </Page>
   );
 };

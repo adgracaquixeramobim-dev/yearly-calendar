@@ -1,8 +1,14 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Event } from '../../types/event';
 import { importBackup } from '../../utils/backupRestore';
 import { downloadCalendarPdf } from '../../utils/downloadPdf';
 import { DEFAULT_CALENDAR_YEAR } from '../../config';
+import {
+  buildReviewData,
+  parsePendingQuestions,
+  ParsedQuestion,
+  PdfVariant,
+} from '../../utils/reviewNotes';
 import EventList from '../EventList/EventList';
 import PDFPreview from '../PDFPreview/PDFPreview';
 
@@ -16,13 +22,25 @@ interface LoadedCalendar {
   ministryName: string;
 }
 
+interface LoadedQuestions {
+  fileName: string;
+  questions: ParsedQuestion[];
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 const CalendarViewer: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const questionsInputRef = useRef<HTMLInputElement>(null);
   const [calendar, setCalendar] = useState<LoadedCalendar | null>(null);
   const [year, setYear] = useState(DEFAULT_CALENDAR_YEAR);
   const [loadError, setLoadError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
-  const [detectConflicts, setDetectConflicts] = useState(false);
+  const [variant, setVariant] = useState<PdfVariant>('review');
+  const [pending, setPending] = useState<LoadedQuestions | null>(null);
+  const [questionsError, setQuestionsError] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [pdfError, setPdfError] = useState('');
@@ -55,6 +73,30 @@ const CalendarViewer: React.FC = () => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleQuestionsChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (questionsInputRef.current) questionsInputRef.current.value = '';
+    if (!file) return;
+    setQuestionsError('');
+    try {
+      const questions = parsePendingQuestions(await file.text());
+      if (questions.length === 0) {
+        setQuestionsError('Nenhuma pergunta numerada encontrada no arquivo.');
+        return;
+      }
+      setPending({ fileName: file.name, questions });
+    } catch {
+      setQuestionsError('Não foi possível ler o arquivo de perguntas.');
+    }
+  };
+
+  const review = useMemo(
+    () => (calendar ? buildReviewData(calendar.events, year, pending?.questions) : null),
+    [calendar, year, pending]
+  );
+  const linkedQuestions = review?.questions.filter((q) => q.eventIds.length > 0).length ?? 0;
+  const isReview = variant === 'review';
+
   const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setIsDragging(false);
@@ -72,7 +114,9 @@ const CalendarViewer: React.FC = () => {
         year,
         churchName: calendar.churchName,
         ministryName: calendar.ministryName,
-        detectConflicts,
+        detectConflicts: false,
+        variant,
+        pendingQuestions: pending?.questions,
       });
     } catch {
       setPdfError('Não foi possível gerar o PDF. Tente de novo.');
@@ -156,14 +200,83 @@ const CalendarViewer: React.FC = () => {
             <>
               <section className="viewer-pdf">
                 <h2>PDF</h2>
-                <label className="conflict-toggle">
-                  <input
-                    type="checkbox"
-                    checked={detectConflicts}
-                    onChange={(event) => setDetectConflicts(event.target.checked)}
-                  />
-                  <span>Marcar conflitos quando houver 2 ou mais eventos no mesmo dia e local</span>
-                </label>
+                <fieldset className="pdf-variant">
+                  <legend>Qual versão?</legend>
+                  <label className={`pdf-variant-option${isReview ? ' is-selected' : ''}`}>
+                    <input
+                      type="radio"
+                      name="pdf-variant"
+                      value="review"
+                      checked={isReview}
+                      onChange={() => setVariant('review')}
+                    />
+                    <span>
+                      <strong>Para revisão</strong>
+                      <small>
+                        Marca os conflitos e as perguntas pendentes no PDF e lista tudo na
+                        última página. Não é para divulgar.
+                      </small>
+                    </span>
+                  </label>
+                  <label className={`pdf-variant-option${!isReview ? ' is-selected' : ''}`}>
+                    <input
+                      type="radio"
+                      name="pdf-variant"
+                      value="final"
+                      checked={!isReview}
+                      onChange={() => setVariant('final')}
+                    />
+                    <span>
+                      <strong>Final</strong>
+                      <small>Calendário limpo, sem marcações, pronto para imprimir e divulgar.</small>
+                    </span>
+                  </label>
+                </fieldset>
+
+                {isReview && review && (
+                  <div className="review-panel">
+                    <ul className="review-facts">
+                      <li className={review.conflicts.length > 0 ? 'has-items' : ''}>
+                        {plural(review.conflicts.length, 'conflito', 'conflitos')}
+                      </li>
+                      <li className={review.questions.length > 0 ? 'has-items' : ''}>
+                        {pending
+                          ? `${plural(review.questions.length, 'pergunta pendente', 'perguntas pendentes')} · ${linkedQuestions} marcadas em eventos`
+                          : 'Nenhuma pergunta carregada'}
+                      </li>
+                    </ul>
+                    <div className="review-questions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => questionsInputRef.current?.click()}
+                      >
+                        {pending ? 'Trocar arquivo de perguntas' : 'Carregar perguntas pendentes (.txt)'}
+                      </button>
+                      {pending && (
+                        <>
+                          <span className="review-file">{pending.fileName}</span>
+                          <button
+                            type="button"
+                            className="btn btn-link"
+                            onClick={() => setPending(null)}
+                          >
+                            Remover
+                          </button>
+                        </>
+                      )}
+                      <input
+                        ref={questionsInputRef}
+                        type="file"
+                        accept=".txt,text/plain"
+                        onChange={handleQuestionsChange}
+                        style={{ display: 'none' }}
+                      />
+                    </div>
+                    {questionsError && <p className="export-error">{questionsError}</p>}
+                  </div>
+                )}
+
                 <div className="export-buttons">
                   <button
                     type="button"
@@ -171,7 +284,11 @@ const CalendarViewer: React.FC = () => {
                     className="btn btn-primary"
                     disabled={isGenerating}
                   >
-                    {isGenerating ? 'Gerando PDF...' : 'Baixar PDF'}
+                    {isGenerating
+                      ? 'Gerando PDF...'
+                      : isReview
+                        ? 'Baixar PDF de revisão'
+                        : 'Baixar PDF final'}
                   </button>
                   <button
                     type="button"
@@ -188,7 +305,9 @@ const CalendarViewer: React.FC = () => {
                     year={year}
                     churchName={calendar.churchName}
                     ministryName={calendar.ministryName}
-                    detectConflicts={detectConflicts}
+                    detectConflicts={false}
+                    variant={variant}
+                    pendingQuestions={pending?.questions}
                   />
                 )}
               </section>
