@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { PDFViewer } from '@react-pdf/renderer';
 import { Event } from '../../types/event';
 import { CalendarPDFDocument } from '../../utils/pdfGenerator';
+import { ParsedQuestion, PdfVariant } from '../../utils/reviewNotes';
 
 interface PDFPreviewProps {
   events: Event[];
@@ -9,6 +10,8 @@ interface PDFPreviewProps {
   churchName?: string;
   ministryName?: string;
   detectConflicts: boolean;
+  variant?: PdfVariant;
+  pendingQuestions?: ParsedQuestion[];
 }
 
 function useWideScreen() {
@@ -32,6 +35,8 @@ const PDFPreview: React.FC<PDFPreviewProps> = ({
   churchName,
   ministryName,
   detectConflicts,
+  variant,
+  pendingQuestions,
 }) => {
   const isWide = useWideScreen();
 
@@ -47,6 +52,8 @@ const PDFPreview: React.FC<PDFPreviewProps> = ({
               churchName={churchName}
               ministryName={ministryName}
               detectConflicts={detectConflicts}
+              variant={variant}
+              pendingQuestions={pendingQuestions}
             />
           </PDFViewer>
         </div>

@@ -1,6 +1,7 @@
 import { pdf } from '@react-pdf/renderer';
 import { Event } from '../types/event';
 import { CalendarPDFDocument } from './pdfGenerator';
+import { ParsedQuestion, PdfVariant } from './reviewNotes';
 
 interface DownloadCalendarPdfOptions {
   events: Event[];
@@ -8,6 +9,8 @@ interface DownloadCalendarPdfOptions {
   churchName?: string;
   ministryName?: string;
   detectConflicts: boolean;
+  variant?: PdfVariant;
+  pendingQuestions?: ParsedQuestion[];
 }
 
 export async function downloadCalendarPdf({
@@ -16,6 +19,8 @@ export async function downloadCalendarPdf({
   churchName,
   ministryName,
   detectConflicts,
+  variant = 'final',
+  pendingQuestions,
 }: DownloadCalendarPdfOptions): Promise<void> {
   const blob = await pdf(
     <CalendarPDFDocument
@@ -24,13 +29,15 @@ export async function downloadCalendarPdf({
       churchName={churchName}
       ministryName={ministryName}
       detectConflicts={detectConflicts}
+      variant={variant}
+      pendingQuestions={pendingQuestions}
     />
   ).toBlob();
 
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `calendario-${year}.pdf`;
+  link.download = variant === 'review' ? `calendario-${year}-revisao.pdf` : `calendario-${year}.pdf`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
