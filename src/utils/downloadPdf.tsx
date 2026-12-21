@@ -1,7 +1,7 @@
 import { pdf } from '@react-pdf/renderer';
 import { Event } from '../types/event';
 import { CalendarPDFDocument } from './pdfGenerator';
-import { ParsedQuestion, PdfVariant } from './reviewNotes';
+import { PdfVariant } from './reviewNotes';
 
 interface DownloadCalendarPdfOptions {
   events: Event[];
@@ -10,7 +10,8 @@ interface DownloadCalendarPdfOptions {
   ministryName?: string;
   detectConflicts: boolean;
   variant?: PdfVariant;
-  pendingQuestions?: ParsedQuestion[];
+  /** Calendar-wide questions from the JSON (top-level "questions"). */
+  generalQuestions?: string[];
 }
 
 export async function downloadCalendarPdf({
@@ -20,7 +21,7 @@ export async function downloadCalendarPdf({
   ministryName,
   detectConflicts,
   variant = 'final',
-  pendingQuestions,
+  generalQuestions,
 }: DownloadCalendarPdfOptions): Promise<void> {
   const blob = await pdf(
     <CalendarPDFDocument
@@ -30,7 +31,7 @@ export async function downloadCalendarPdf({
       ministryName={ministryName}
       detectConflicts={detectConflicts}
       variant={variant}
-      pendingQuestions={pendingQuestions}
+      generalQuestions={generalQuestions}
     />
   ).toBlob();
 

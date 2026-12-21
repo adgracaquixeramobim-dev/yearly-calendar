@@ -1,17 +1,14 @@
-import { Event, MeetingEvent, isMeetingEvent } from '../types/event';
+import { Event, isMeetingEvent, isRecurrentWorshipEvent } from '../types/event';
 import { findDraftConflicts } from './eventOrganizer';
+import { formatRecurrencePT } from './dateUtils';
 
 export type PdfVariant = 'review' | 'final';
 
-export interface ParsedQuestion {
-  section: string;
-  number: number;
-  text: string;
-}
-
-export interface PendingQuestion extends ParsedQuestion {
-  /** Label printed on the PDF, e.g. "P3". */
+export interface PendingQuestion {
+  /** Label printed on the PDF next to the events, e.g. "P3". */
   label: string;
+  text: string;
+  /** The events that carry this question in the JSON. Empty for a calendar-wide question. */
   eventIds: string[];
 }
 
@@ -29,9 +26,10 @@ export interface ReviewData {
   questions: PendingQuestion[];
   /** Event id -> labels (C1, P2...) to print next to the event. */
   labelsByEvent: Map<string, string[]>;
-  /** worshipCellKey(location, pattern) -> conflict labels. */
+  /** worshipCellKey(location, pattern) -> labels (C1, P2...). */
   labelsByWorshipCell: Map<string, string[]>;
   questionEventIds: Set<string>;
+  questionWorshipCells: Set<string>;
   conflictEventIds: Set<string>;
 }
 
@@ -40,128 +38,15 @@ export function worshipCellKey(location: string, pattern: string): string {
 }
 
 function normalize(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim();
+  return text.normalize('NFC').replace(/\s+/g, ' ').trim();
 }
 
-/**
- * Reads perguntas-pendentes.txt: a section title on its own line
- * ("Congregação X", "Departamento de X"), then numbered questions ("1. ...").
- * A line right after a question, with no blank line between, continues it.
- */
-export function parsePendingQuestions(text: string): ParsedQuestion[] {
-  const questions: ParsedQuestion[] = [];
-  let section = '';
-  let current: ParsedQuestion | null = null;
-
-  text.split(/\r?\n/).forEach((rawLine) => {
-    const line = rawLine.trim();
-    if (!line) {
-      current = null;
-      return;
-    }
-    const numbered = line.match(/^(\d+)[.)]\s+(.*)$/);
-    if (numbered) {
-      current = { section, number: Number(numbered[1]), text: numbered[2] };
-      questions.push(current);
-      return;
-    }
-    if (current) {
-      current.text = `${current.text} ${line}`;
-      return;
-    }
-    section = line;
-  });
-
-  return questions;
-}
-
-const DEPARTMENT_CODES: Array<[string, string]> = [
-  ['missao', 'MIS'],
-  ['familia', 'FAM'],
-  ['senhoras', 'SEN'],
-  ['mulheres', 'SEN'],
-  ['infantil', 'INF'],
-  ['criancas', 'INF'],
-  ['jovens', 'JOV'],
-  ['mocidade', 'JOV'],
-  ['ebd', 'EBD'],
-  ['escola biblica', 'EBD'],
-  ['assistencia social', 'ASO'],
-];
-
-type SectionScope = { location?: string; department?: string };
-
-function sectionScope(section: string): SectionScope {
-  const normalized = normalize(section);
-  const congregation = normalized.match(/^congregacao\s+(?:d[aeo]s?\s+)?(.+)$/);
-  if (congregation) return { location: congregation[1] };
-  const department = normalized.match(/^departamento\s+(?:d[aeo]s?\s+)?(.+)$/);
-  if (department) {
-    const code = DEPARTMENT_CODES.find(([name]) => department[1].includes(name))?.[1];
-    return code ? { department: code } : {};
-  }
-  return normalized ? { location: normalized } : {};
-}
-
-function inScope(event: MeetingEvent, scope: SectionScope): boolean {
-  if (scope.location) return normalize(event.location ?? '') === scope.location;
-  if (scope.department) return event.department === scope.department;
-  return false;
-}
-
-function mentionedDates(text: string, year: number): Date[] {
-  const dates: Date[] = [];
-  const pattern = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\b/g;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(text)) !== null) {
-    const day = Number(match[1]);
-    const month = Number(match[2]);
-    const dateYear = match[3] ? Number(match[3]) : year;
-    if (dateYear !== year || month < 1 || month > 12 || day < 1 || day > 31) continue;
-    dates.push(new Date(year, month - 1, day));
-  }
-  return dates;
-}
-
-function covers(event: MeetingEvent, date: Date): boolean {
-  const start = new Date(event.startDate.getFullYear(), event.startDate.getMonth(), event.startDate.getDate());
-  const endSource = event.endDate ?? event.startDate;
-  const end = new Date(endSource.getFullYear(), endSource.getMonth(), endSource.getDate());
-  return date >= start && date <= end;
-}
-
-/**
- * Finds the events a question is about. Only links when the match is clear:
- * 1. events on a date the question mentions (dd/mm) whose name the question also mentions;
- * 2. otherwise, events on those dates that belong to the question's section
- *    (same congregation, or same department code);
- * 3. with no dates, events of the section whose name the question mentions.
- * Anything else stays unlinked and is only listed on the review page.
- */
-function linkQuestion(question: ParsedQuestion, meetings: MeetingEvent[], year: number): string[] {
-  const text = normalize(question.text);
-  const scope = sectionScope(question.section);
-  const namedInText = (event: MeetingEvent) => {
-    const name = normalize(event.name);
-    return name.length >= 4 && text.includes(name);
-  };
-
-  const dates = mentionedDates(question.text, year);
-  if (dates.length > 0) {
-    const onDates = meetings.filter((event) => dates.some((date) => covers(event, date)));
-    const named = onDates.filter(namedInText);
-    if (named.length > 0) return named.map((event) => event.id);
-    return onDates.filter((event) => inScope(event, scope)).map((event) => event.id);
-  }
-
-  return meetings
-    .filter((event) => inScope(event, scope) && namedInText(event))
-    .map((event) => event.id);
+function cleanQuestions(questions: unknown): string[] {
+  if (!Array.isArray(questions)) return [];
+  return questions
+    .filter((question): question is string => typeof question === 'string')
+    .map(normalize)
+    .filter(Boolean);
 }
 
 function addLabel(map: Map<string, string[]>, key: string, label: string) {
@@ -170,16 +55,39 @@ function addLabel(map: Map<string, string[]>, key: string, label: string) {
   map.set(key, labels);
 }
 
+/**
+ * Order in which events appear in the PDF: one-off events by date, then fixed services.
+ * Questions are numbered in this order so P1, P2... follow the pages.
+ */
+function pdfOrder(events: Event[]): Event[] {
+  const meetings = events
+    .filter(isMeetingEvent)
+    .sort((a, b) => a.startDate.getTime() - b.startDate.getTime());
+  const worship = events.filter(isRecurrentWorshipEvent);
+  return [...meetings, ...worship];
+}
+
+/**
+ * Builds the review marks from the calendar JSON alone:
+ * - conflicts are detected from the events;
+ * - questions are the `questions` written on each event, plus the calendar-wide
+ *   `questions` (about something that has no event yet).
+ * The same question text on several events gets one label, shown on all of them.
+ */
 export function buildReviewData(
   events: Event[],
   year: number,
-  parsedQuestions: ParsedQuestion[] = []
+  generalQuestions: string[] = []
 ): ReviewData {
-  const meetings = events
-    .filter(isMeetingEvent)
-    .filter((event) => event.startDate.getFullYear() === year);
-  const meetingIds = new Set(meetings.map((event) => event.id));
-  const startById = new Map(meetings.map((event) => [event.id, event.startDate.getTime()]));
+  const meetingIds = new Set(
+    events
+      .filter(isMeetingEvent)
+      .filter((event) => event.startDate.getFullYear() === year)
+      .map((event) => event.id)
+  );
+  const startById = new Map(
+    events.filter(isMeetingEvent).map((event) => [event.id, event.startDate.getTime()])
+  );
 
   const rawConflicts = findDraftConflicts(events, year).filter(
     (conflict) => conflict.id.startsWith('worship:') || conflict.eventIds.some((id) => meetingIds.has(id))
@@ -215,16 +123,35 @@ export function buildReviewData(
     };
   });
 
+  const questions: PendingQuestion[] = [];
+  const byText = new Map<string, PendingQuestion>();
   const questionEventIds = new Set<string>();
-  const questions: PendingQuestion[] = parsedQuestions.map((question, index) => {
-    const label = `P${index + 1}`;
-    const eventIds = linkQuestion(question, meetings, year);
-    eventIds.forEach((id) => {
-      addLabel(labelsByEvent, id, label);
-      questionEventIds.add(id);
+  const questionWorshipCells = new Set<string>();
+
+  const questionFor = (text: string): PendingQuestion => {
+    const existing = byText.get(text);
+    if (existing) return existing;
+    const question: PendingQuestion = { label: `P${questions.length + 1}`, text, eventIds: [] };
+    questions.push(question);
+    byText.set(text, question);
+    return question;
+  };
+
+  pdfOrder(events).forEach((event) => {
+    cleanQuestions(event.questions).forEach((text) => {
+      const question = questionFor(text);
+      if (!question.eventIds.includes(event.id)) question.eventIds.push(event.id);
+      addLabel(labelsByEvent, event.id, question.label);
+      questionEventIds.add(event.id);
+      if (isRecurrentWorshipEvent(event)) {
+        const cell = worshipCellKey(event.location, formatRecurrencePT(event));
+        addLabel(labelsByWorshipCell, cell, question.label);
+        questionWorshipCells.add(cell);
+      }
     });
-    return { ...question, label, eventIds };
   });
+
+  cleanQuestions(generalQuestions).forEach((text) => questionFor(text));
 
   return {
     conflicts,
@@ -232,6 +159,7 @@ export function buildReviewData(
     labelsByEvent,
     labelsByWorshipCell,
     questionEventIds,
+    questionWorshipCells,
     conflictEventIds,
   };
 }

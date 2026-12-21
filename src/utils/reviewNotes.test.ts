@@ -1,92 +1,94 @@
 import { describe, expect, it } from '@jest/globals';
-import { MeetingEvent } from '../types/event';
-import { buildReviewData, parsePendingQuestions } from './reviewNotes';
+import { MeetingEvent, RecurrentWorshipEvent } from '../types/event';
+import { formatRecurrencePT } from './dateUtils';
+import { buildReviewData, worshipCellKey } from './reviewNotes';
+import { deserializeEvent, serializeEvent } from './backupRestore';
 
 function meeting(
   id: string,
   name: string,
   start: [number, number],
-  extra: Partial<MeetingEvent> = {},
-  end?: [number, number]
+  extra: Partial<MeetingEvent> = {}
 ): MeetingEvent {
   return {
     id,
     eventType: 'meeting-event',
     name,
     startDate: new Date(2027, start[0] - 1, start[1]),
-    endDate: end ? new Date(2027, end[0] - 1, end[1]) : undefined,
     ...extra,
   };
 }
 
-const QUESTIONS = `Congregação Monteiro de Morais
+const CONFLICT_QUESTION = 'Qual dos dois fica no dia 13/03?';
 
-1. Culto da Família: coloquei 04/07 (domingo). Confirma?
-2. Encontro unificado: pela ordem da lista (entre 05/09 e 12/10), coloquei de 23 a 25/09. Confirma?
+const doctrine: RecurrentWorshipEvent = {
+  id: 'doutrina',
+  eventType: 'recurrent-worship',
+  name: 'Culto de doutrina',
+  location: 'Jupira',
+  recurrence: { type: 'monthly', daysOfWeek: [2], weekOfMonth: [2, 4] },
+  time: '19:00',
+  questions: ['É toda terça ou só na 2ª e 4ª?'],
+};
 
-Departamento de Missão
-
-1. Abril: o rascunho diz "2º sábado de abril dia 17". Coloquei 17/04. Confirma?
-2. 13/03 (sábado), Campanha Mensagem da Cruz na Pompéia às 19h: no mesmo dia a Pompéia tem o
-Aniversário do círculo de oração. Qual dos dois fica?
-
-Departamento de Varões
-
-1. Grande Vigília de agosto: coloquei 28/08. Qual é o dia certo?
-
-Congregação Pontal Alegre
-
-1. Semana da mulher (março): quais são as datas?
-`;
-
-const EVENTS: MeetingEvent[] = [
-  meeting('familia', 'Culto da família', [7, 4], { location: 'Monteiro de Morais' }),
-  meeting('setembro', 'Culto de oração', [9, 5], { location: 'Monteiro de Morais' }),
-  meeting('outubro', 'Culto de jovens', [10, 12], { location: 'Monteiro de Morais' }),
-  meeting('unificado', 'Encontro unificado', [9, 23], { location: 'Monteiro de Morais' }, [9, 25]),
-  meeting('campanha-abril', 'Campanha Mensagem da Cruz', [4, 17], { location: 'Sabonete', department: 'MIS' }),
-  meeting('outro-abril', 'Aniversário', [4, 17], { location: 'Sede' }),
-  meeting('campanha', 'Campanha Mensagem da Cruz', [3, 13], { location: 'Pompéia', department: 'MIS', hour: '19:00' }),
-  meeting('aniversario', 'Aniversário do círculo de oração', [3, 13], { location: 'Pompéia', hour: '19:00' }),
-  meeting('casais', 'Encontro de Casais', [8, 28], { location: 'Fogareiro', department: 'FAM' }),
-  meeting('vigilia', 'Grande Vigília', [8, 28], { location: 'Sede', hour: '22:30' }),
+const EVENTS = [
+  doctrine,
+  meeting('vigilia', 'Grande Vigília', [8, 28], {
+    location: 'Sede',
+    questions: ['  Qual é o dia certo?  '],
+  }),
+  meeting('campanha', 'Campanha Mensagem da Cruz', [3, 13], {
+    location: 'Pompéia',
+    hour: '19:00',
+    questions: [CONFLICT_QUESTION],
+  }),
+  meeting('aniversario', 'Aniversário do círculo de oração', [3, 13], {
+    location: 'Pompéia',
+    hour: '19:00',
+    questions: [CONFLICT_QUESTION],
+  }),
+  meeting('sem-pergunta', 'Dia das mães', [5, 9], { location: 'Sede' }),
 ];
 
-describe('parsePendingQuestions', () => {
-  it('reads sections, numbers and continued lines', () => {
-    const questions = parsePendingQuestions(QUESTIONS);
-    expect(questions).toHaveLength(6);
-    expect(questions[0]).toEqual({
-      section: 'Congregação Monteiro de Morais',
-      number: 1,
-      text: 'Culto da Família: coloquei 04/07 (domingo). Confirma?',
-    });
-    expect(questions[3].section).toBe('Departamento de Missão');
-    expect(questions[3].text).toContain('Aniversário do círculo de oração. Qual dos dois fica?');
+describe('buildReviewData', () => {
+  const review = buildReviewData(EVENTS, 2027, ['Semana da mulher (março): quais são as datas?']);
+  const byLabel = (label: string) => review.questions.find((q) => q.label === label);
+
+  it('numbers questions in PDF order: events by date, fixed services, then general ones', () => {
+    expect(review.questions.map((q) => [q.label, q.eventIds])).toEqual([
+      ['P1', ['campanha', 'aniversario']],
+      ['P2', ['vigilia']],
+      ['P3', ['doutrina']],
+      ['P4', []],
+    ]);
+    expect(byLabel('P2')?.text).toBe('Qual é o dia certo?');
+  });
+
+  it('gives one label to the same question written on several events', () => {
+    expect(review.labelsByEvent.get('campanha')).toEqual(['C1', 'P1']);
+    expect(review.labelsByEvent.get('aniversario')).toEqual(['C1', 'P1']);
+    expect(review.labelsByEvent.has('sem-pergunta')).toBe(false);
+  });
+
+  it('marks the fixed-service cell of a question', () => {
+    const cell = worshipCellKey('Jupira', formatRecurrencePT(doctrine));
+    expect(review.labelsByWorshipCell.get(cell)).toEqual(['P3']);
+    expect(review.questionWorshipCells.has(cell)).toBe(true);
+  });
+
+  it('still finds conflicts on its own', () => {
+    expect(review.conflicts).toHaveLength(1);
+    expect(review.conflictEventIds.has('aniversario')).toBe(true);
+  });
+
+  it('has no questions when the JSON has none', () => {
+    expect(buildReviewData([meeting('x', 'Culto', [1, 3])], 2027).questions).toEqual([]);
   });
 });
 
-describe('buildReviewData', () => {
-  const review = buildReviewData(EVENTS, 2027, parsePendingQuestions(QUESTIONS));
-  const linked = (label: string) => review.questions.find((q) => q.label === label)?.eventIds;
-
-  it('links questions to the events they are about', () => {
-    expect(linked('P1')).toEqual(['familia']);
-    // Dates that only explain the order of the list are ignored when the event is named.
-    expect(linked('P2')).toEqual(['unificado']);
-    // Same date, other events: the department code decides.
-    expect(linked('P3')).toEqual(['campanha-abril']);
-    expect(linked('P4')).toEqual(['campanha', 'aniversario']);
-    // No department code: the event name decides.
-    expect(linked('P5')).toEqual(['vigilia']);
-    // Nothing in the calendar for it: listed only.
-    expect(linked('P6')).toEqual([]);
-  });
-
-  it('numbers conflicts and labels their events', () => {
-    expect(review.conflicts).toHaveLength(1);
-    expect(review.conflicts[0].label).toBe('C1');
-    expect(review.labelsByEvent.get('campanha')).toEqual(['C1', 'P4']);
-    expect(review.conflictEventIds.has('aniversario')).toBe(true);
+describe('questions in the JSON', () => {
+  it('survive a save and load', () => {
+    const event = EVENTS[1];
+    expect(deserializeEvent(JSON.parse(JSON.stringify(serializeEvent(event))))).toEqual(event);
   });
 });

@@ -14,6 +14,8 @@ export interface RecurrentWorshipEvent {
   recurrence: RecurrencePattern; // Required for recurrent worship
   time?: string; // Optional
   department?: string; // Optional
+  /** Open questions about this event, shown only in the review PDF. */
+  questions?: string[];
 }
 
 export interface MeetingEvent {
@@ -25,6 +27,8 @@ export interface MeetingEvent {
   hour?: string; // Optional
   location?: string; // Optional
   department?: string; // Optional
+  /** Open questions about this event, shown only in the review PDF. */
+  questions?: string[];
 }
 
 export type Event = RecurrentWorshipEvent | MeetingEvent;
@@ -33,6 +37,8 @@ export interface BackupData {
   version: string;
   exportDate: string;
   events: Event[];
+  /** Open questions about the calendar that no event carries yet (review PDF only). */
+  questions?: string[];
   metadata?: {
     churchName?: string;
     ministryName?: string;

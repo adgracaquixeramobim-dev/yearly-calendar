@@ -100,6 +100,8 @@ const EventForm: React.FC<EventFormProps> = ({ event, year, onSubmit, onCancel }
         recurrence,
         time: time || undefined,
         department: department || undefined,
+        // The form does not edit review questions: keep the ones the event already has.
+        ...(event?.questions ? { questions: event.questions } : {}),
       } as RecurrentWorshipEvent;
     } else {
       if (!startDate) {
@@ -123,6 +125,7 @@ const EventForm: React.FC<EventFormProps> = ({ event, year, onSubmit, onCancel }
         hour: hour || undefined,
         location: meetingLocation || undefined,
         department: meetingDepartment || undefined,
+        ...(event?.questions ? { questions: event.questions } : {}),
       } as MeetingEvent;
     }
 

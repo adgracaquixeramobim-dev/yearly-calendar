@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { PDFViewer } from '@react-pdf/renderer';
 import { Event } from '../../types/event';
 import { CalendarPDFDocument } from '../../utils/pdfGenerator';
-import { ParsedQuestion, PdfVariant } from '../../utils/reviewNotes';
+import { PdfVariant } from '../../utils/reviewNotes';
 
 interface PDFPreviewProps {
   events: Event[];
@@ -11,7 +11,8 @@ interface PDFPreviewProps {
   ministryName?: string;
   detectConflicts: boolean;
   variant?: PdfVariant;
-  pendingQuestions?: ParsedQuestion[];
+  /** Calendar-wide questions from the JSON (top-level "questions"). */
+  generalQuestions?: string[];
 }
 
 function useWideScreen() {
@@ -36,7 +37,7 @@ const PDFPreview: React.FC<PDFPreviewProps> = ({
   ministryName,
   detectConflicts,
   variant,
-  pendingQuestions,
+  generalQuestions,
 }) => {
   const isWide = useWideScreen();
 
@@ -53,7 +54,7 @@ const PDFPreview: React.FC<PDFPreviewProps> = ({
               ministryName={ministryName}
               detectConflicts={detectConflicts}
               variant={variant}
-              pendingQuestions={pendingQuestions}
+              generalQuestions={generalQuestions}
             />
           </PDFViewer>
         </div>

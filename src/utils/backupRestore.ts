@@ -83,11 +83,16 @@ function backupFilename(metadata?: BackupMetadata): string {
   return `calendario-${dateStr}.json`;
 }
 
-export function createBackupFile(events: Event[], metadata?: BackupMetadata): File {
+export function createBackupFile(
+  events: Event[],
+  metadata?: BackupMetadata,
+  questions?: string[]
+): File {
   const backupData: BackupData = {
     version: BACKUP_VERSION,
     exportDate: new Date().toISOString(),
     events: events.map(serializeEvent),
+    ...(questions && questions.length > 0 ? { questions } : {}),
     metadata,
   };
   const jsonString = JSON.stringify(backupData, null, 2);
@@ -165,6 +170,8 @@ export function exportBackup(events: Event[], metadata?: BackupMetadata): void {
 export async function importBackup(file: File): Promise<{
   events: Event[];
   metadata?: { churchName?: string; ministryName?: string; year?: number };
+  /** Calendar-wide open questions (top-level "questions" in the JSON). */
+  questions?: string[];
   error?: string;
 }> {
   try {
@@ -205,9 +212,14 @@ export async function importBackup(file: File): Promise<{
       }
     }
     
+    const questions = Array.isArray(data.questions)
+      ? data.questions.filter((question): question is string => typeof question === 'string')
+      : undefined;
+
     return {
       events,
       metadata: data.metadata,
+      questions,
     };
   } catch (error) {
     return {

@@ -1197,14 +1197,8 @@
   color: #7a4a0c;
 }
 
-.review-questions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.review-file {
+.review-hint {
+  margin: 0;
   color: var(--ink-soft);
   font-size: 14px;
 }

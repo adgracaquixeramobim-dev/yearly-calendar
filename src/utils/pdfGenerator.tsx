@@ -13,12 +13,11 @@ import {
   organizeMeetingsByMonth,
   type RecurrentWorshipEntry,
 } from './eventOrganizer';
-import { formatDatePT, getMonthNamePT } from './dateUtils';
+import { formatDatePT, formatRecurrencePT, getMonthNamePT } from './dateUtils';
 import { LOGO_BASE64 } from './logoBase64';
 import {
   buildReviewData,
   worshipCellKey,
-  type ParsedQuestion,
   type PdfVariant,
   type ReviewData,
 } from './reviewNotes';
@@ -172,6 +171,10 @@ const styles = StyleSheet.create({
     fontSize: 8,
     lineHeight: 1.35,
   },
+  reviewItemEvent: {
+    fontFamily: 'Helvetica-Bold',
+    marginBottom: 1,
+  },
   reviewItemMeta: {
     fontSize: 7,
     color: '#555555',
@@ -211,8 +214,11 @@ interface PDFDocumentProps {
   detectConflicts?: boolean;
   /** "review" highlights conflicts and pending questions and adds a review page; "final" is clean. */
   variant?: PdfVariant;
-  /** Questions from perguntas-pendentes.txt, shown only in the review version. */
-  pendingQuestions?: ParsedQuestion[];
+  /**
+   * Calendar-wide questions (top-level "questions" in the JSON). Questions about one
+   * event live on the event itself. Both show only in the review version.
+   */
+  generalQuestions?: string[];
 }
 
 const ReviewBanner: React.FC = () => (
@@ -231,7 +237,7 @@ const ReviewLegend: React.FC = () => (
       <View style={[styles.reviewSwatch, styles.tableCellQuestion]} />
       <Text>Pergunta pendente (P1, P2…)</Text>
     </View>
-    <Text style={{ marginLeft: 6 }}>Detalhes na última página.</Text>
+    <Text style={{ marginLeft: 6 }}>Cada marca está explicada nas últimas páginas.</Text>
   </View>
 );
 
@@ -254,12 +260,12 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
   ministryName = 'Ministério da Graça',
   detectConflicts = false,
   variant = 'final',
-  pendingQuestions = [],
+  generalQuestions = [],
 }) => {
   const isReview = variant === 'review';
   const highlightConflicts = isReview || detectConflicts;
   const review: ReviewData | null = isReview
-    ? buildReviewData(events, year, pendingQuestions)
+    ? buildReviewData(events, year, generalQuestions)
     : null;
   const eventsById = new Map(events.map((event) => [event.id, event]));
   const footerText = isReview
@@ -397,23 +403,27 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                             })();
                             const shouldHighlight = highlightConflicts && hasConflict;
                             const eventNames = entries.map((e) => e.name).join(', ');
-                            const cellLabels =
-                              location && hasEvents
-                                ? review?.labelsByWorshipCell.get(worshipCellKey(location, pattern))
-                                : undefined;
+                            const cellKey = location && hasEvents ? worshipCellKey(location, pattern) : '';
+                            const cellLabels = cellKey ? review?.labelsByWorshipCell.get(cellKey) : undefined;
+                            const hasQuestion = Boolean(cellKey && review?.questionWorshipCells.has(cellKey));
+                            const cellHighlight = shouldHighlight
+                              ? [styles.tableCellHighlighted]
+                              : hasQuestion
+                                ? [styles.tableCellQuestion]
+                                : [];
                             return (
                               <React.Fragment key={location || `empty-${idx}`}>
                                 <View style={[
                                   styles.tableCell, 
                                   { width: '56.5pt' },
-                                  ...(shouldHighlight ? [styles.tableCellHighlighted] : [])
+                                  ...cellHighlight
                                 ]}>
                                   <Text>{hasEvents ? pattern : ''}</Text>
                                 </View>
                                 <View style={[
                                   styles.tableCell, 
                                   { width: '119.2pt' },
-                                  ...(shouldHighlight ? [styles.tableCellHighlighted] : [])
+                                  ...cellHighlight
                                 ]}>
                                   <Text>{hasEvents ? withLabels(eventNames, cellLabels, isReview) : ''}</Text>
                                 </View>
@@ -631,7 +641,8 @@ function describeEvent(event: Event | undefined): string {
     const hour = event.hour ? ` às ${event.hour}` : '';
     return `${days} – ${event.name}${place}${hour}`;
   }
-  return `${event.name} (${event.location})`;
+  const time = event.time ? ` às ${event.time}` : '';
+  return `Culto fixo – ${event.name} (${event.location}) – ${formatRecurrencePT(event)}${time}`;
 }
 
 interface ReviewPageProps {
@@ -642,15 +653,8 @@ interface ReviewPageProps {
 }
 
 const ReviewPage: React.FC<ReviewPageProps> = ({ review, eventsById, year, footerText }) => {
-  const sections: Array<{ section: string; questions: ReviewData['questions'] }> = [];
-  review.questions.forEach((question) => {
-    const last = sections[sections.length - 1];
-    if (last && last.section === question.section) {
-      last.questions.push(question);
-    } else {
-      sections.push({ section: question.section, questions: [question] });
-    }
-  });
+  const linked = review.questions.filter((question) => question.eventIds.length > 0);
+  const general = review.questions.filter((question) => question.eventIds.length === 0);
 
   return (
     <Page size="A4" style={styles.page}>
@@ -677,37 +681,45 @@ const ReviewPage: React.FC<ReviewPageProps> = ({ review, eventsById, year, foote
         ))
       )}
 
-      <Text style={styles.reviewSectionTitle}>Perguntas pendentes ({review.questions.length})</Text>
+      <Text style={styles.reviewSectionTitle} minPresenceAhead={40}>
+        Perguntas pendentes ({review.questions.length})
+      </Text>
       {review.questions.length === 0 ? (
-        <Text style={styles.reviewEmpty}>
-          Nenhuma pergunta carregada. Para incluir as perguntas, carregue o arquivo
-          perguntas-pendentes.txt na página de visualização.
-        </Text>
+        <Text style={styles.reviewEmpty}>Nenhuma pergunta pendente no calendário.</Text>
       ) : (
-        sections.map(({ section, questions }) => (
-          <View key={section || 'sem-secao'}>
+        <>
+          {linked.length > 0 && (
             <Text style={styles.reviewGroupTitle} minPresenceAhead={30}>
-              {section || 'Sem seção'}
+              Perguntas sobre eventos do calendário (marcadas em laranja com o mesmo número)
             </Text>
-            {questions.map((question) => (
-              <View key={question.label} style={styles.reviewItem} wrap={false}>
-                <Text style={styles.reviewItemLabel}>{question.label}</Text>
-                <View style={styles.reviewItemBody}>
-                  <Text>
-                    {question.number}. {question.text}
+          )}
+          {linked.map((question) => (
+            <View key={question.label} style={styles.reviewItem} wrap={false}>
+              <Text style={styles.reviewItemLabel}>{question.label}</Text>
+              <View style={styles.reviewItemBody}>
+                {question.eventIds.map((id) => (
+                  <Text key={id} style={styles.reviewItemEvent}>
+                    {describeEvent(eventsById.get(id))}
                   </Text>
-                  <Text style={styles.reviewItemMeta}>
-                    {question.eventIds.length > 0
-                      ? `No calendário: ${question.eventIds
-                          .map((id) => describeEvent(eventsById.get(id)))
-                          .join(' • ')}`
-                      : 'Não está marcada no calendário (nenhum evento correspondente encontrado).'}
-                  </Text>
-                </View>
+                ))}
+                <Text>{question.text}</Text>
               </View>
-            ))}
-          </View>
-        ))
+            </View>
+          ))}
+          {general.length > 0 && (
+            <Text style={styles.reviewGroupTitle} minPresenceAhead={30}>
+              Perguntas sobre o que ainda não está no calendário
+            </Text>
+          )}
+          {general.map((question) => (
+            <View key={question.label} style={styles.reviewItem} wrap={false}>
+              <Text style={styles.reviewItemLabel}>{question.label}</Text>
+              <View style={styles.reviewItemBody}>
+                <Text>{question.text}</Text>
+              </View>
+            </View>
+          ))}
+        </>
       )}
 
       <View style={styles.footer} fixed>

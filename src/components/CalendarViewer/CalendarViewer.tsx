@@ -3,12 +3,7 @@ import { Event } from '../../types/event';
 import { importBackup } from '../../utils/backupRestore';
 import { downloadCalendarPdf } from '../../utils/downloadPdf';
 import { DEFAULT_CALENDAR_YEAR } from '../../config';
-import {
-  buildReviewData,
-  parsePendingQuestions,
-  ParsedQuestion,
-  PdfVariant,
-} from '../../utils/reviewNotes';
+import { buildReviewData, PdfVariant } from '../../utils/reviewNotes';
 import EventList from '../EventList/EventList';
 import PDFPreview from '../PDFPreview/PDFPreview';
 
@@ -20,11 +15,8 @@ interface LoadedCalendar {
   events: Event[];
   churchName: string;
   ministryName: string;
-}
-
-interface LoadedQuestions {
-  fileName: string;
-  questions: ParsedQuestion[];
+  /** Calendar-wide questions (top-level "questions" in the JSON). */
+  questions: string[];
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -33,14 +25,11 @@ function plural(count: number, one: string, many: string): string {
 
 const CalendarViewer: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const questionsInputRef = useRef<HTMLInputElement>(null);
   const [calendar, setCalendar] = useState<LoadedCalendar | null>(null);
   const [year, setYear] = useState(DEFAULT_CALENDAR_YEAR);
   const [loadError, setLoadError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [variant, setVariant] = useState<PdfVariant>('review');
-  const [pending, setPending] = useState<LoadedQuestions | null>(null);
-  const [questionsError, setQuestionsError] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [pdfError, setPdfError] = useState('');
@@ -62,6 +51,7 @@ const CalendarViewer: React.FC = () => {
       events: result.events,
       churchName: result.metadata?.churchName || DEFAULT_CHURCH_NAME,
       ministryName: result.metadata?.ministryName || DEFAULT_MINISTRY_NAME,
+      questions: result.questions ?? [],
     });
     setYear(result.metadata?.year ?? DEFAULT_CALENDAR_YEAR);
     setShowPreview(false);
@@ -73,26 +63,9 @@ const CalendarViewer: React.FC = () => {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleQuestionsChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (questionsInputRef.current) questionsInputRef.current.value = '';
-    if (!file) return;
-    setQuestionsError('');
-    try {
-      const questions = parsePendingQuestions(await file.text());
-      if (questions.length === 0) {
-        setQuestionsError('Nenhuma pergunta numerada encontrada no arquivo.');
-        return;
-      }
-      setPending({ fileName: file.name, questions });
-    } catch {
-      setQuestionsError('Não foi possível ler o arquivo de perguntas.');
-    }
-  };
-
   const review = useMemo(
-    () => (calendar ? buildReviewData(calendar.events, year, pending?.questions) : null),
-    [calendar, year, pending]
+    () => (calendar ? buildReviewData(calendar.events, year, calendar.questions) : null),
+    [calendar, year]
   );
   const linkedQuestions = review?.questions.filter((q) => q.eventIds.length > 0).length ?? 0;
   const isReview = variant === 'review';
@@ -116,7 +89,7 @@ const CalendarViewer: React.FC = () => {
         ministryName: calendar.ministryName,
         detectConflicts: false,
         variant,
-        pendingQuestions: pending?.questions,
+        generalQuestions: calendar.questions,
       });
     } catch {
       setPdfError('Não foi possível gerar o PDF. Tente de novo.');
@@ -240,40 +213,16 @@ const CalendarViewer: React.FC = () => {
                         {plural(review.conflicts.length, 'conflito', 'conflitos')}
                       </li>
                       <li className={review.questions.length > 0 ? 'has-items' : ''}>
-                        {pending
-                          ? `${plural(review.questions.length, 'pergunta pendente', 'perguntas pendentes')} · ${linkedQuestions} marcadas em eventos`
-                          : 'Nenhuma pergunta carregada'}
+                        {review.questions.length > 0
+                          ? `${plural(review.questions.length, 'pergunta pendente', 'perguntas pendentes')} · ${linkedQuestions} em eventos`
+                          : 'Nenhuma pergunta pendente no arquivo'}
                       </li>
                     </ul>
-                    <div className="review-questions">
-                      <button
-                        type="button"
-                        className="btn btn-secondary"
-                        onClick={() => questionsInputRef.current?.click()}
-                      >
-                        {pending ? 'Trocar arquivo de perguntas' : 'Carregar perguntas pendentes (.txt)'}
-                      </button>
-                      {pending && (
-                        <>
-                          <span className="review-file">{pending.fileName}</span>
-                          <button
-                            type="button"
-                            className="btn btn-link"
-                            onClick={() => setPending(null)}
-                          >
-                            Remover
-                          </button>
-                        </>
-                      )}
-                      <input
-                        ref={questionsInputRef}
-                        type="file"
-                        accept=".txt,text/plain"
-                        onChange={handleQuestionsChange}
-                        style={{ display: 'none' }}
-                      />
-                    </div>
-                    {questionsError && <p className="export-error">{questionsError}</p>}
+                    <p className="review-hint">
+                      As perguntas vêm do próprio arquivo do calendário: o campo
+                      "questions" de cada evento e, para o que ainda não tem evento, o campo
+                      "questions" do arquivo.
+                    </p>
                   </div>
                 )}
 
@@ -307,7 +256,7 @@ const CalendarViewer: React.FC = () => {
                     ministryName={calendar.ministryName}
                     detectConflicts={false}
                     variant={variant}
-                    pendingQuestions={pending?.questions}
+                    generalQuestions={calendar.questions}
                   />
                 )}
               </section>
