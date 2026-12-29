@@ -52,7 +52,7 @@ The calendars live in one folder per year (for example `2027/`). Each congregati
 ## Report format
 
 Write the report in pt-BR. Group the points like this (keep these headings in Portuguese):
-- **Com certeza** (certain): can be fixed without asking, and the meaning does not change (whitespace, obvious typos, spelling of a known location).
+- **Com certeza** (certain): can be fixed without asking, and the meaning does not change (whitespace, obvious typos, capitalization of event names, spelling of a known location).
 - **Quase certo** (almost certain): almost sure, but tell the user (for example, moving the location out of the name into the location field).
 - **Precisa confirmar** (needs confirmation): only the church can answer. Becomes a question in `perguntas-pendentes.txt`.
 
@@ -80,7 +80,11 @@ Do not ask again about anything below.
 - **Missing time:** `19:00`. Exception: the EBD (Sunday school) end-of-quarter closing is `09:00`.
 - **Culto evangelístico and Círculo de oração are every week.** If they are monthly from the 1st to the 4th week, change to `{"type": "weekly", "interval": 1, "daysOfWeek": [...]}`.
 - Trim leading and trailing whitespace from `name` and `location`.
-- Fix obvious typos ("dias dos pães" → "Dia dos Pais", "circuito de oração" → "círculo de oração", "Cede" → "Sede", capitalization matching the other events).
+- Fix obvious typos ("dias dos pães" → "Dia dos pais", "circuito de oração" → "círculo de oração", "Cede" → "Sede").
+- **Capitalization of event names:** only the first letter is uppercase ("Culto da família", "Campanha mensagem da cruz", "Culto do dia das mães"). If the name starts with a number, the first word keeps the uppercase ("13ª Semana pentecostal", "4º Encontro de mulheres"). Exceptions that keep their uppercase:
+  - Acronyms: `EBD`, `EBF`, `CADUD`, `EMADBEQ`, `EIADBEQ`, `ESADBEQ`.
+  - Proper names: Deus, Cristo, people (with their title, "Pb. Marcos Aurélio"), cities, states and congregations ("Ceará para Cristo", "Inauguração do templo Sede").
+  - This applies to `name` only, never to `location`. Fix it in the year folder's files and in the consolidated `calendario-<year>.json`, if it exists.
 - A "todo o mês" (whole month) period becomes a single event from day 1 to the last day of the month.
 
 **Official spelling of locations.** The `location` field holds **only the name** of the congregation, **without "Congregação" in front** ("Fogareiro", not "Congregação Fogareiro"). If it comes with "Congregação", "Cong." or "Congregação do/da", remove it.
