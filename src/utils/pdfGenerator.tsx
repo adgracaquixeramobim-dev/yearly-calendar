@@ -9,6 +9,7 @@ import {
 } from '@react-pdf/renderer';
 import { Event, isRecurrentWorshipEvent, isMeetingEvent } from '../types/event';
 import {
+  findDraftConflicts,
   organizeRecurrentWorshipByLocation,
   organizeMeetingsByMonth,
   type RecurrentWorshipEntry,
@@ -22,78 +23,71 @@ import {
   type ReviewData,
 } from './reviewNotes';
 
+const TABLE_LINE_WIDTH = 0.4;
+
 const styles = StyleSheet.create({
+  // Compact values shared by both pages, so the twelve months fit on one page without a smaller font.
   page: {
-    padding: 34,
+    paddingHorizontal: 21,
+    paddingVertical: 22,
     fontSize: 11,
     fontFamily: 'Helvetica',
     backgroundColor: '#ffffff',
   },
   header: {
     textAlign: 'center',
-    marginBottom: 10,
   },
   logo: {
-    width: 60.33,
-    height: 60.33,
-    marginBottom: 10,
+    width: 42,
+    height: 42,
+    marginBottom: 4,
     alignSelf: 'center',
   },
   title: {
     fontSize: 12,
-    fontWeight: 'bold',
-    marginBottom: 5,
+    marginBottom: 2,
   },
   subtitle: {
     fontSize: 9,
-    marginBottom: 3,
+    marginBottom: 1,
   },
   sectionTitle: {
     fontSize: 8,
-    fontWeight: 'bold',
-    marginTop: 15,
-    marginBottom: 10,
+    fontFamily: 'Helvetica-Bold',
+    marginTop: 6,
+    marginBottom: 5,
     textAlign: 'center',
   },
+  // Each line is drawn once: the table draws its top edge, each row its bottom and right
+  // edges, and each cell its left edge. Two borders side by side would look twice as thick.
   table: {
     display: 'flex',
     width: 'auto',
-    borderTopWidth: 0.5,
+    borderTopWidth: TABLE_LINE_WIDTH,
     borderTopColor: '#000000',
     borderTopStyle: 'solid',
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#000000',
-    borderBottomStyle: 'solid',
-    marginBottom: 15,
   },
   tableRow: {
     flexDirection: 'row',
-    borderBottomWidth: 0.5,
+    borderBottomWidth: TABLE_LINE_WIDTH,
     borderBottomColor: '#000000',
     borderBottomStyle: 'solid',
-    borderTopWidth: 0.5,
-    borderTopColor: '#000000',
-    borderTopStyle: 'solid',
-    borderRightWidth: 1,
+    borderRightWidth: TABLE_LINE_WIDTH,
     borderRightColor: '#000000',
     borderRightStyle: 'solid',
-    minHeight: 12,
-    margin: -0.5,
-    padding: 0,
+    minHeight: 9,
   },
   tableHeader: {
     backgroundColor: '#bfbfbf',
-    fontWeight: 'bold',
+    fontFamily: 'Helvetica-Bold',
     fontSize: 5.5,
-    borderTopWidth: 1,
-    borderTopColor: '#000000',
-    borderTopStyle: 'solid',
   },
   tableCell: {
-    borderLeftWidth: 1,
+    borderLeftWidth: TABLE_LINE_WIDTH,
     borderLeftColor: '#000000',
     borderLeftStyle: 'solid',
-    padding: '3pt',
+    paddingVertical: 1.4,
+    paddingHorizontal: 2,
     fontSize: 5.5,
     textAlign: 'center',
   },
@@ -110,9 +104,9 @@ const styles = StyleSheet.create({
   // Banner and legend sit in the page margins so the review version keeps the final layout.
   reviewBanner: {
     position: 'absolute',
-    top: 9,
-    left: 34,
-    right: 34,
+    top: 3,
+    left: 21,
+    right: 21,
     borderWidth: 1,
     borderColor: '#c00000',
     borderStyle: 'solid',
@@ -120,13 +114,13 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontFamily: 'Helvetica-Bold',
     textAlign: 'center',
-    paddingVertical: 3,
+    paddingVertical: 2,
   },
   reviewLegend: {
     position: 'absolute',
-    bottom: 12,
-    left: 34,
-    right: 34,
+    bottom: 10,
+    left: 21,
+    right: 21,
     flexDirection: 'row',
     justifyContent: 'center',
     fontSize: 6.5,
@@ -185,13 +179,13 @@ const styles = StyleSheet.create({
     color: '#555555',
   },
   tableCellDay: {
-    width: '33.8pt',
+    width: '27pt',
   },
   tableCellMonth: {
-    width: '126.8pt',
+    width: '139pt',
   },
   tableCellDep: {
-    width: '23.2pt',
+    width: '18pt',
   },
   tableCellLocation: {
     width: '165.8pt',
@@ -200,7 +194,7 @@ const styles = StyleSheet.create({
     width: '119.2pt',
   },
   footer: {
-    marginTop: 20,
+    marginTop: 6,
     fontSize: 5,
     textAlign: 'center',
   },
@@ -220,6 +214,21 @@ interface PDFDocumentProps {
    */
   generalQuestions?: string[];
 }
+
+interface PageHeaderProps {
+  churchName: string;
+  ministryName: string;
+  year: number;
+}
+
+const PageHeader: React.FC<PageHeaderProps> = ({ churchName, ministryName, year }) => (
+  <View style={styles.header}>
+    <Image style={styles.logo} src={LOGO_BASE64} />
+    <Text style={styles.title}>{churchName}</Text>
+    <Text style={styles.subtitle}>- {ministryName} -</Text>
+    <Text style={styles.subtitle}>Calendário de Cultos – {year} – Quixeramobim</Text>
+  </View>
+);
 
 const ReviewBanner: React.FC = () => (
   <Text style={styles.reviewBanner} fixed>
@@ -264,6 +273,13 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
 }) => {
   const isReview = variant === 'review';
   const highlightConflicts = isReview || detectConflicts;
+  const meetingConflictIds = new Set(
+    highlightConflicts
+      ? findDraftConflicts(events, year)
+          .filter((conflict) => conflict.id.startsWith('meeting:'))
+          .flatMap((conflict) => conflict.eventIds)
+      : []
+  );
   const review: ReviewData | null = isReview
     ? buildReviewData(events, year, generalQuestions)
     : null;
@@ -291,15 +307,7 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
     <Document>
       <Page size="A4" style={styles.page}>
         {isReview && <ReviewBanner />}
-        <View style={styles.header}>
-          <Image
-            style={styles.logo}
-            src={LOGO_BASE64}
-          />
-          <Text style={styles.title}>{churchName}</Text>
-          <Text style={styles.subtitle}>- {ministryName} -</Text>
-          <Text style={styles.subtitle}>Calendário de Cultos – {year} – Quixeramobim</Text>
-        </View>
+        <PageHeader churchName={churchName} ministryName={ministryName} year={year} />
         {isReview && <ReviewLegend />}
 
         {locations.length > 0 && (
@@ -316,8 +324,8 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                   <React.Fragment key={groupIndex}>
                     <View style={[styles.tableRow, styles.tableHeader]} wrap={false} minPresenceAhead={60}>
                       {paddedLocations.map((location, idx) => (
-                        <View key={location || `empty-${idx}`} style={[styles.tableCell, { width: '175.7pt' }]}>
-                          <Text style={{ fontWeight: 'bold' }}>{location || ''}</Text>
+                        <View key={location || `empty-${idx}`} style={[styles.tableCell, { width: '184pt' }]}>
+                          <Text>{location || ''}</Text>
                         </View>
                       ))}
                     </View>
@@ -415,14 +423,14 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                               <React.Fragment key={location || `empty-${idx}`}>
                                 <View style={[
                                   styles.tableCell, 
-                                  { width: '56.5pt' },
+                                  { width: '56pt' },
                                   ...cellHighlight
                                 ]}>
                                   <Text>{hasEvents ? pattern : ''}</Text>
                                 </View>
                                 <View style={[
                                   styles.tableCell, 
-                                  { width: '119.2pt' },
+                                  { width: '128pt' },
                                   ...cellHighlight
                                 ]}>
                                   <Text>{hasEvents ? withLabels(eventNames, cellLabels, isReview) : ''}</Text>
@@ -448,18 +456,10 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
       {meetingsByMonth.size > 0 && (
         <Page size="A4" style={styles.page}>
           {isReview && <ReviewBanner />}
-          <View style={styles.header}>
-            <Image
-              style={styles.logo}
-              src={LOGO_BASE64}
-            />
-            <Text style={styles.title}>{churchName}</Text>
-            <Text style={styles.subtitle}>- {ministryName} -</Text>
-            <Text style={styles.subtitle}>Calendário de Cultos – {year} – Quixeramobim</Text>
-          </View>
+          <PageHeader churchName={churchName} ministryName={ministryName} year={year} />
           {isReview && <ReviewLegend />}
 
-          <View style={{ marginTop: 15 }}>
+          <View>
             <Text style={styles.sectionTitle}>Calendário de Reuniões e Eventos – {year}</Text>
             <View style={styles.table}>
               {monthGroups.map((monthGroup, groupIndex) => {
@@ -480,13 +480,13 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                       {monthGroup.map((month) => (
                         <React.Fragment key={month}>
                           <View style={[styles.tableCell, styles.tableCellDay]}>
-                            <Text style={{ fontWeight: 'bold' }}>DIA</Text>
+                            <Text>DIA</Text>
                           </View>
                           <View style={[styles.tableCell, styles.tableCellMonth]}>
-                            <Text style={{ fontWeight: 'bold' }}>{getMonthNamePT(month)}</Text>
+                            <Text>{getMonthNamePT(month)}</Text>
                           </View>
                           <View style={[styles.tableCell, styles.tableCellDep]}>
-                            <Text style={{ fontWeight: 'bold' }}>DEP</Text>
+                            <Text>DEP</Text>
                           </View>
                         </React.Fragment>
                       ))}
@@ -495,27 +495,6 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                       const monthEventsList = monthGroup.map((month) => {
                         const events = meetingsByMonth.get(month) || [];
                         return [...events].sort((a, b) => a.day - b.day);
-                      });
-                      
-                      const duplicateMap = new Map<string, Set<number>>();
-                      monthGroup.forEach((month, monthIndex) => {
-                        const events = monthEventsList[monthIndex];
-                        const dayLocationMap = new Map<string, number[]>();
-                        
-                        events.forEach((event, eventIndex) => {
-                          const key = `${event.day}-${event.location || ''}-${event.hour ?? ''}`;
-                          if (!dayLocationMap.has(key)) {
-                            dayLocationMap.set(key, []);
-                          }
-                          dayLocationMap.get(key)!.push(eventIndex);
-                        });
-                        
-                        dayLocationMap.forEach((indices, key) => {
-                          if (indices.length >= 2) {
-                            const mapKey = `${month}-${key}`;
-                            duplicateMap.set(mapKey, new Set(indices));
-                          }
-                        });
                       });
                       
                       const maxEventsPerMonth = Math.max(
@@ -530,8 +509,7 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                           const event = events[eventIndex];
                           
                           if (event) {
-                            const key = `${month}-${event.day}-${event.location || ''}-${event.hour ?? ''}`;
-                            const shouldHighlight = highlightConflicts && duplicateMap.has(key) && duplicateMap.get(key)!.has(eventIndex);
+                            const shouldHighlight = meetingConflictIds.has(event.id);
                             const hasQuestion = Boolean(review?.questionEventIds.has(event.id));
                             
                             return {
@@ -586,21 +564,21 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                             return (
                               <React.Fragment key={month}>
                                 <View style={[
-                                  styles.tableCell, 
+                                  styles.tableCell,
                                   styles.tableCellDay,
                                   ...cellHighlight
                                 ]}>
                                   <Text>{dayDisplay}</Text>
                                 </View>
                                 <View style={[
-                                  styles.tableCell, 
+                                  styles.tableCell,
                                   styles.tableCellMonth,
                                   ...cellHighlight
                                 ]}>
                                   <Text>{nameDisplay}</Text>
                                 </View>
                                 <View style={[
-                                  styles.tableCell, 
+                                  styles.tableCell,
                                   styles.tableCellDep,
                                   ...cellHighlight
                                 ]}>

@@ -5,8 +5,13 @@ import {
   isRecurrentWorshipEvent,
   isMeetingEvent,
 } from '../types/event';
-import { expandRecurrentEvent, formatDatePT, formatRecurrencePT } from './dateUtils';
-import { getDate, getMonth } from 'date-fns';
+import {
+  expandRecurrentEvent,
+  formatDatePT,
+  formatRecurrencePT,
+  toCalendarDateString,
+} from './dateUtils';
+import { addDays, getDate, getMonth, isSameDay } from 'date-fns';
 
 export interface DraftConflict {
   id: string;
@@ -52,30 +57,53 @@ export function findDraftConflicts(events: Event[], year: number): DraftConflict
     });
   });
 
+  // An event of several days counts on each of its days, not only on the first one.
   const meetingGroups = new Map<string, MeetingEvent[]>();
+  const slotDays = new Map<string, Date[]>();
   events.filter(isMeetingEvent).forEach((event) => {
-    const key = [
-      formatDatePT(event.startDate),
-      event.location ?? '',
-      event.hour ?? '',
-    ].join('\0');
-    const group = meetingGroups.get(key) ?? [];
-    group.push(event);
-    meetingGroups.set(key, group);
+    const slot = [event.location ?? '', event.hour ?? ''].join('\0');
+    const lastDay = event.endDate ?? event.startDate;
+    let day = event.startDate;
+    do {
+      const key = [toCalendarDateString(day), slot].join('\0');
+      const group = meetingGroups.get(key);
+      if (group) {
+        group.push(event);
+      } else {
+        meetingGroups.set(key, [event]);
+        slotDays.set(slot, [...(slotDays.get(slot) ?? []), day]);
+      }
+      day = addDays(day, 1);
+    } while (day <= lastDay);
   });
 
-  meetingGroups.forEach((group, key) => {
-    if (group.length < 2) return;
-    const [date, location, hour] = key.split('\0');
-    conflicts.push({
-      id: `meeting:${key}`,
-      summary: conflictLabel([
-        date,
-        location || 'sem local',
-        hour || 'sem horário',
-      ]),
-      eventIds: group.map((event) => event.id),
-      eventNames: group.map((event) => event.name),
+  slotDays.forEach((days, slot) => {
+    const [location, hour] = slot.split('\0');
+    // Days in a row with the same events are one conflict.
+    const runs: Array<{ first: Date; last: Date; group: MeetingEvent[] }> = [];
+    [...days].sort((a, b) => a.getTime() - b.getTime()).forEach((day) => {
+      const group = meetingGroups.get([toCalendarDateString(day), slot].join('\0'))!;
+      if (group.length < 2) return;
+      const run = runs[runs.length - 1];
+      const sameEvents =
+        run && run.group.length === group.length && run.group.every((event, i) => event === group[i]);
+      if (sameEvents && isSameDay(addDays(run.last, 1), day)) {
+        run.last = day;
+      } else {
+        runs.push({ first: day, last: day, group });
+      }
+    });
+
+    runs.forEach(({ first, last, group }) => {
+      const date = isSameDay(first, last)
+        ? formatDatePT(first)
+        : `${formatDatePT(first)} a ${formatDatePT(last)}`;
+      conflicts.push({
+        id: `meeting:${toCalendarDateString(first)}\0${slot}`,
+        summary: conflictLabel([date, location || 'sem local', hour || 'sem horário']),
+        eventIds: group.map((event) => event.id),
+        eventNames: group.map((event) => event.name),
+      });
     });
   });
 

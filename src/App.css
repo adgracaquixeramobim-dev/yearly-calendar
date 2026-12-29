@@ -445,8 +445,8 @@
 }
 
 .btn-whatsapp svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   flex: none;
 }
 
@@ -1070,9 +1070,21 @@
   }
 }
 
+@media (max-width: 600px) {
+  .brand,
+  .header-actions {
+    flex: 1 1 100%;
+  }
+
+  .header-actions .btn {
+    flex: 1;
+  }
+}
+
 /* Calendar viewer page (#/visualizar) */
 .viewer-dropzone {
   display: flex;
+  margin-top: 16px;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;

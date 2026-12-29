@@ -81,6 +81,24 @@ describe('buildReviewData', () => {
     expect(review.conflictEventIds.has('aniversario')).toBe(true);
   });
 
+  it('finds a conflict on any day of an event of several days', () => {
+    const at = { location: 'Sede', hour: '19:00' };
+    const { conflicts } = buildReviewData(
+      [
+        meeting('cadud', 'CADUD', [3, 25], { ...at, endDate: new Date(2027, 2, 28) }),
+        meeting('familia', 'Culto da Família', [3, 28], at),
+        meeting('ebd', 'Encerramento da EBD', [3, 28], { ...at, hour: '09:00' }),
+        meeting('semana', 'Semana da Mulher', [5, 10], { ...at, endDate: new Date(2027, 4, 15) }),
+        meeting('encontro', 'Encontro', [5, 14], { ...at, endDate: new Date(2027, 4, 16) }),
+      ],
+      2027
+    );
+    expect(conflicts.map((c) => [c.label, c.summary, c.eventIds])).toEqual([
+      ['C1', '28/03/2027 · Sede · 19:00', ['cadud', 'familia']],
+      ['C2', '14/05/2027 a 15/05/2027 · Sede · 19:00', ['semana', 'encontro']],
+    ]);
+  });
+
   it('has no questions when the JSON has none', () => {
     expect(buildReviewData([meeting('x', 'Culto', [1, 3])], 2027).questions).toEqual([]);
   });

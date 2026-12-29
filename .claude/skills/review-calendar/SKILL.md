@@ -66,7 +66,6 @@ Do not ask again about anything below.
 - **A special event on the day of a fixed service** at the same location: the event **replaces** the service. This also applies to a monthly service on the day of a weekly one (example: youth service on the 3rd Wednesday, in place of the doctrine service). The PDF shows fixed services as a rule ("Toda quarta-feira – …"), so nothing needs to change in the data.
 - **Different congregations with events on the same day or time.** "Encontro unificado", "Consagração unificada" and similar events are **per congregation**. Do not compare dates across congregations.
 - **Events without a department**, including Mother's Day and Father's Day. The department may vary or not exist. Leave it as is.
-- **Varões (men's group) without a department code.** Ignore.
 - **Calendars that have not arrived yet** (Sede, Jovens, Assistência Social, other congregations). They will be sent later.
 - **Events the congregation did not include.** Do not suggest anything ("vão fazer Dia das Crianças?", "quais são os cultos fixos?", "há outros eventos?").
 
@@ -94,13 +93,13 @@ Do not ask again about anything below.
 - Citywide event: `Quixeramobim`
 
 **Acronyms and names:**
-- `EIADBEQ` = Encontro Infantil da Assembleia de Deus no Brasil em Quixeramobim (Children's Department).
-- Department codes accepted by the app (see `src/components/EventForm/EventForm.tsx`): MIS, JOV, SEN, INF, EBD, FAM, ASO.
+- `EIADBEQ` = Encontro Infantil da Assembleia de Deus no Brasil em Quixeramobim (Children's Department). `EMADBEQ` is the youth one (JOV) and `ESADBEQ` the women's one (SEN, Encontro de Mulheres at Sede).
+- Department codes accepted by the app (see `src/components/EventForm/EventForm.tsx`): MIS, JOV, SEN, INF, EBD, FAM, ASO, VAR (Varões, the men's group).
 - The Women's Department prayer circle service (Culto do Círculo de Oração) is organized by the department itself (SEN).
 
 ## How the app reads the data
 
-- `weekOfMonth: [n]` = the n-th time that weekday appears in the month (days 1–7 = 1st, 8–14 = 2nd…). `[1,2,3,4]` does **not** include the 5th occurrence.
+- `weekOfMonth: [n]` = the n-th time that weekday appears in the month (days 1–7 = 1st, 8–14 = 2nd…). `[1,2,3,4]` does **not** include the 5th occurrence. `[5]` = the **last** one in the month (4th or 5th), shown as "ÚLTIMA QUA".
 - `daysOfWeek`: 0 = Sunday … 6 = Saturday.
 - Dates in `YYYY-MM-DD` are read as local dates, with no timezone issue.
 - `endDate` is optional. Without it, the event lasts a single day.

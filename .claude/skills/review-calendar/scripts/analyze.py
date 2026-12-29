@@ -23,7 +23,7 @@ import unicodedata
 from collections import Counter, defaultdict
 
 WD = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-DEPARTMENTS = {'MIS', 'JOV', 'SEN', 'INF', 'EBD', 'FAM', 'ASO'}
+DEPARTMENTS = {'MIS', 'JOV', 'SEN', 'INF', 'EBD', 'FAM', 'ASO', 'VAR'}
 # Service names (Portuguese, accent-free) that always happen every week.
 WEEKLY_NAMES = ('culto evangelistico', 'circulo de oracao')
 
@@ -62,7 +62,8 @@ def recurring_occurrences(e, year):
         while d.month == m:
             js = (d.weekday() + 1) % 7  # 0 = Sunday, as in the app
             n = (d.day - 1) // 7 + 1     # n-th time this weekday appears in the month
-            if js in days and (r.get('type') == 'weekly' or n in weeks):
+            if js in days and (r.get('type') == 'weekly' or n in weeks
+                              or (5 in weeks and (d + dt.timedelta(7)).month != d.month)):  # 5 = last
                 yield d
             d += dt.timedelta(1)
 
