@@ -1,12 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Event } from './types/event';
 import EventForm from './components/EventForm/EventForm';
 import EventList from './components/EventList/EventList';
 import PDFPreview from './components/PDFPreview/PDFPreview';
 import BackupRestore from './components/BackupRestore/BackupRestore';
 import ConfirmClear from './components/ConfirmClear/ConfirmClear';
+import Modal from './components/Modal/Modal';
+import Toast, { ToastMessage } from './components/Toast/Toast';
+import YearSelect from './components/YearSelect/YearSelect';
 import { exportBackup, shareBackup } from './utils/backupRestore';
 import { downloadCalendarPdf } from './utils/downloadPdf';
+import { knownLocations } from './utils/displayText';
 import { draftSignature, loadDraft, saveDraft } from './utils/storage';
 import { SHOW_INTERNAL_TOOLS, DEFAULT_CALENDAR_YEAR } from './config';
 import './App.css';
@@ -25,12 +29,15 @@ function App() {
   const [detectConflicts, setDetectConflicts] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [pdfError, setPdfError] = useState('');
-  const [shareHint, setShareHint] = useState('');
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [savedEvent, setSavedEvent] = useState<Event | null>(null);
+  const formDirty = useRef(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [churchName] = useState('Igreja Evangélica Assembleia de Deus no Brasil');
   const [ministryName] = useState('Ministério da Graça');
 
+  const locations = useMemo(() => knownLocations(events), [events]);
   const currentSignature = draftSignature(events, year);
   const isJsonExported = jsonSignature !== null && jsonSignature === currentSignature;
 
@@ -44,24 +51,37 @@ function App() {
     if (events.length === 0) setShowPDFPreview(false);
   }, [events.length]);
 
-  const handleCloseForm = useCallback(() => {
+  const showToast = (message: Omit<ToastMessage, 'id'>) => {
+    setToast({ ...message, id: Date.now() });
+  };
+
+  const closeForm = () => {
+    formDirty.current = false;
     setFormOpen(false);
     setEditingEvent(undefined);
-  }, []);
+  };
+
+  const handleRequestCloseForm = () => {
+    if (formDirty.current && !window.confirm('Fechar sem salvar o que você preencheu?')) return;
+    closeForm();
+  };
 
   const handleOpenCreate = () => {
     setEditingEvent(undefined);
     setFormOpen(true);
   };
 
-  const handleAddEvent = (event: Event) => {
-    if (editingEvent) {
-      setEvents(events.map((item) => (item.id === event.id ? event : item)));
-    } else {
-      setEvents([...events, event]);
-    }
-    setEditingEvent(undefined);
-    setFormOpen(false);
+  const handleSaveEvent = (event: Event, keepOpen: boolean) => {
+    setEvents((current) =>
+      editingEvent
+        ? current.map((item) => (item.id === event.id ? event : item))
+        : [...current, event]
+    );
+    setSavedEvent(event);
+    formDirty.current = false;
+    if (keepOpen) return;
+    showToast({ text: editingEvent ? 'Alterações salvas.' : `“${event.name}” adicionado.` });
+    closeForm();
   };
 
   const handleEditEvent = (event: Event) => {
@@ -70,10 +90,18 @@ function App() {
   };
 
   const handleDeleteEvent = (eventId: string) => {
-    if (window.confirm('Tem certeza que deseja excluir este evento?')) {
-      setEvents(events.filter((event) => event.id !== eventId));
-      if (editingEvent?.id === eventId) setEditingEvent(undefined);
-    }
+    const index = events.findIndex((event) => event.id === eventId);
+    if (index === -1) return;
+    const removed = events[index];
+    setEvents((current) => current.filter((event) => event.id !== eventId));
+    showToast({
+      text: `“${removed.name}” excluído.`,
+      actionLabel: 'Desfazer',
+      onAction: () => {
+        setEvents((current) => [...current.slice(0, index), removed, ...current.slice(index)]);
+        setToast(null);
+      },
+    });
   };
 
   const handleRestore = (
@@ -81,6 +109,8 @@ function App() {
     metadata?: { churchName?: string; ministryName?: string; year?: number }
   ) => {
     setEvents(restoredEvents);
+    setToast(null);
+    setSavedEvent(null);
     setJsonSignature(null);
     setEditingEvent(undefined);
     if (metadata?.year) setYear(metadata.year);
@@ -88,6 +118,8 @@ function App() {
 
   const handleClear = () => {
     setEvents([]);
+    setToast(null);
+    setSavedEvent(null);
     setJsonSignature(null);
     setEditingEvent(undefined);
     setPdfError('');
@@ -97,22 +129,6 @@ function App() {
   const handleCloseClear = useCallback(() => {
     setShowClearConfirm(false);
   }, []);
-
-  useEffect(() => {
-    if (!formOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') handleCloseForm();
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [formOpen, handleCloseForm]);
 
   const handleExportJson = () => {
     if (events.length === 0) return;
@@ -124,16 +140,17 @@ function App() {
   const handleShareWhatsApp = async () => {
     if (events.length === 0) return;
     const signatureAtExport = draftSignature(events, year);
-    setShareHint('');
+    setToast(null);
     const result = await shareBackup(events, { churchName, ministryName, year });
     if (result === 'cancelled') return;
     setJsonSignature(signatureAtExport);
     if (result === 'downloaded') {
-      setShareHint(
-        SHOW_INTERNAL_TOOLS
-          ? 'O calendário foi baixado e o WhatsApp foi aberto. Anexe esse arquivo na conversa. Não envie o PDF.'
-          : 'O calendário foi baixado e o WhatsApp foi aberto. Anexe esse arquivo na conversa.'
-      );
+      showToast({
+        text: `O calendário foi baixado e o WhatsApp foi aberto. Anexe o arquivo calendario-${year}.json na conversa.${
+          SHOW_INTERNAL_TOOLS ? ' Não envie o PDF.' : ''
+        }`,
+        sticky: true,
+      });
     }
   };
 
@@ -157,10 +174,16 @@ function App() {
     }
   };
 
-  const exportLabel = isJsonExported ? 'Calendário enviado' : 'Ainda não enviado';
+  // Downloading also counts as exported, so the label does not claim it was sent.
+  const exportLabel = isJsonExported
+    ? 'Enviado ou baixado'
+    : jsonSignature !== null
+      ? 'Há alterações não enviadas'
+      : 'Ainda não enviado';
+  const hasEvents = events.length > 0;
 
   return (
-    <div className={`App${events.length > 0 ? ' has-export-bar' : ''}`}>
+    <div className={`App${hasEvents ? ' has-export-bar' : ''}`}>
       <header className="app-header">
         <div className="brand">
           <p className="eyebrow">{ministryName}</p>
@@ -168,81 +191,42 @@ function App() {
           <p className="church-name">{churchName}</p>
         </div>
         <div className="header-actions">
-          <div className="year-selector">
-            <label htmlFor="calendar-year">Ano</label>
-            <input
-              id="calendar-year"
-              type="number"
-              value={year}
-              onChange={(event) => setYear(parseInt(event.target.value, 10) || DEFAULT_CALENDAR_YEAR)}
-              min="2020"
-              max="2100"
-              inputMode="numeric"
-              className="form-control-small"
-            />
-          </div>
+          <YearSelect id="calendar-year" year={year} onChange={setYear} />
           <a className="btn btn-secondary" href="#/visualizar">
             Revisar calendário
           </a>
         </div>
       </header>
 
-      <div className="status-strip" role="status">
-        <ul className="status-facts">
-          <li>
-            <strong>{events.length}</strong> {events.length === 1 ? 'evento' : 'eventos'}
-          </li>
-          <li>Ano {year}</li>
-          <li className={`export-badge${isJsonExported ? ' is-exported' : ' is-pending'}`}>
-            {events.length === 0 ? 'Rascunho vazio' : exportLabel}
-          </li>
-        </ul>
-        <p className="status-message">
-          {SHOW_INTERNAL_TOOLS
-            ? 'Envie o calendário pelo WhatsApp. Não envie o PDF.'
-            : 'Envie o calendário pelo WhatsApp.'}
+      {storageWarning && (
+        <p className="storage-warning" role="alert">
+          Não foi possível salvar neste aparelho. Baixe o calendário para não perdê-lo.
         </p>
-        {persisted && <p className="save-note">Salvo neste dispositivo</p>}
-        {storageWarning && (
-          <p className="save-note is-warning">
-            Não foi possível salvar neste dispositivo. Baixe o calendário para não perdê-lo.
-          </p>
-        )}
-      </div>
+      )}
 
       <main className="app-main">
         <div className="workspace">
-          <div className="action-bar">
-            <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
-              Adicionar evento
-            </button>
-            <div className="action-bar-send">
-              <button
-                type="button"
-                className="btn btn-whatsapp"
-                onClick={handleShareWhatsApp}
-                disabled={events.length === 0}
-              >
-                <WhatsAppIcon />
-                Enviar pelo WhatsApp
-              </button>
-              <BackupRestore
-                events={events}
-                onRestore={handleRestore}
-                onExport={handleExportJson}
-                exportDisabled={events.length === 0}
-                exportClassName="btn btn-secondary"
-                exportLabel="Baixar calendário"
-                showRestore={SHOW_INTERNAL_TOOLS}
-                metadata={{ churchName, ministryName, year }}
-              />
+          {hasEvents && (
+            <div className="action-bar">
+              <div className="status-strip" role="status">
+                <span className={`export-badge${isJsonExported ? ' is-exported' : ' is-pending'}`}>
+                  {exportLabel}
+                </span>
+                {persisted && <span className="save-note">Salvo neste aparelho</span>}
+              </div>
+              {/* On phones this group is a bar fixed to the bottom of the screen. */}
+              <div className="main-actions">
+                <button type="button" className="btn btn-primary" onClick={handleOpenCreate}>
+                  Adicionar evento
+                </button>
+                <button type="button" className="btn btn-whatsapp" onClick={handleShareWhatsApp}>
+                  <WhatsAppIcon />
+                  <span>
+                    Enviar<span className="wide-only"> pelo WhatsApp</span>
+                  </span>
+                </button>
+              </div>
             </div>
-          </div>
-          {shareHint && <p className="share-hint">{shareHint}</p>}
-          {events.length === 0 && (
-            <p className="export-waiting">
-              Adicione pelo menos um evento para enviar o calendário.
-            </p>
           )}
 
           <EventList
@@ -251,22 +235,39 @@ function App() {
             onAdd={handleOpenCreate}
             onEdit={handleEditEvent}
             onDelete={handleDeleteEvent}
+            savedEvent={savedEvent}
           />
 
-          <section className="draft-actions">
-            <button
-              type="button"
-              className="btn btn-danger"
-              onClick={() => setShowClearConfirm(true)}
-              disabled={events.length === 0}
-            >
-              Limpar calendário
-            </button>
-            <p className="draft-note">
-              Limpar apaga os eventos salvos neste dispositivo. Baixe o calendário antes, se ainda
-              for enviá-lo.
-            </p>
-          </section>
+          {(hasEvents || SHOW_INTERNAL_TOOLS) && (
+            <section className="draft-actions">
+              <div>
+                <h2>Arquivo do calendário</h2>
+                <p className="draft-note">
+                  Baixe uma cópia para guardar. Limpar apaga os eventos salvos neste aparelho.
+                </p>
+              </div>
+              <div className="draft-actions-row">
+                <BackupRestore
+                  events={events}
+                  onRestore={handleRestore}
+                  onExport={handleExportJson}
+                  exportDisabled={!hasEvents}
+                  exportClassName="btn btn-secondary"
+                  exportLabel="Baixar calendário"
+                  showRestore={SHOW_INTERNAL_TOOLS}
+                  metadata={{ churchName, ministryName, year }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-quiet-danger"
+                  onClick={() => setShowClearConfirm(true)}
+                  disabled={!hasEvents}
+                >
+                  Limpar calendário
+                </button>
+              </div>
+            </section>
+          )}
 
           {SHOW_INTERNAL_TOOLS && (
           <details className="pdf-tools">
@@ -323,37 +324,27 @@ function App() {
         </div>
       </main>
 
-      {events.length > 0 && (
-        <div className="export-sticky">
-          <div className="export-sticky-copy">
-            <strong>{exportLabel}</strong>
-          </div>
-          <button type="button" className="btn btn-whatsapp" onClick={handleShareWhatsApp}>
-            <WhatsAppIcon />
-            Enviar pelo WhatsApp
-          </button>
-        </div>
+      {formOpen && (
+        <Modal
+          className="modal-form"
+          labelledBy="event-form-title"
+          onRequestClose={handleRequestCloseForm}
+        >
+          <EventForm
+            key={editingEvent?.id ?? 'new'}
+            event={editingEvent}
+            year={year}
+            locations={locations}
+            onSubmit={handleSaveEvent}
+            onClose={handleRequestCloseForm}
+            onDirtyChange={(dirty) => {
+              formDirty.current = dirty;
+            }}
+          />
+        </Modal>
       )}
 
-      {formOpen && (
-        <div className="modal-backdrop" onClick={handleCloseForm}>
-          <div
-            className="modal modal-form"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="event-form-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <EventForm
-              key={editingEvent?.id ?? 'new'}
-              event={editingEvent}
-              year={year}
-              onSubmit={handleAddEvent}
-              onCancel={handleCloseForm}
-            />
-          </div>
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
 
       <ConfirmClear
         open={showClearConfirm}

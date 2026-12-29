@@ -1,4 +1,4 @@
-import { startOfYear, endOfYear, addDays, addWeeks, addMonths, getDay, getDate, isSameDay } from 'date-fns';
+import { startOfYear, endOfYear, addDays, addWeeks, getDay, getDate, isSameDay } from 'date-fns';
 import { ExpandedEvent, RecurrentWorshipEvent } from '../types/event';
 
 /**
@@ -72,26 +72,21 @@ export function expandRecurrentEvent(event: RecurrentWorshipEvent, year: number)
     }
     const interval = recurrence.interval || 1;
     
-    while (currentDate <= endDate) {
-      for (const dayOfWeek of daysOfWeek) {
-        let targetDate = new Date(currentDate);
-        const currentDay = getDay(targetDate);
-        const daysToAdd = (dayOfWeek - currentDay + 7) % 7;
-        targetDate = addDays(targetDate, daysToAdd);
-        
-        while (targetDate <= endDate) {
-          if (!recurrence.endDate || targetDate <= recurrence.endDate) {
-            expanded.push({
-              event,
-              date: new Date(targetDate),
-              location: event.location,
-              time: event.time,
-            });
-          }
-          targetDate = addWeeks(targetDate, interval);
+    for (const dayOfWeek of daysOfWeek) {
+      const daysToAdd = (dayOfWeek - getDay(startDate) + 7) % 7;
+      let targetDate = addDays(startDate, daysToAdd);
+
+      while (targetDate <= endDate) {
+        if (!recurrence.endDate || targetDate <= recurrence.endDate) {
+          expanded.push({
+            event,
+            date: new Date(targetDate),
+            location: event.location,
+            time: event.time,
+          });
         }
+        targetDate = addWeeks(targetDate, interval);
       }
-      currentDate = addMonths(currentDate, 1); // Move to next month to avoid duplicates
     }
   } else if (recurrence.type === 'monthly') {
     const weeksOfMonth = recurrence.weekOfMonth || [];

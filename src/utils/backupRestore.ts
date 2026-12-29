@@ -181,7 +181,7 @@ export async function importBackup(file: File): Promise<{
     if (!data.version || !data.events || !Array.isArray(data.events)) {
       return {
         events: [],
-        error: 'Invalid backup file format. Missing required fields.',
+        error: 'este não é um arquivo de calendário.',
       };
     }
     
@@ -192,13 +192,13 @@ export async function importBackup(file: File): Promise<{
         if (event.startDate && isNaN(event.startDate.getTime())) {
           return {
             events: [],
-            error: 'Invalid start date found in backup file.',
+            error: 'há um evento com data de início inválida.',
           };
         }
         if (event.endDate && isNaN(event.endDate.getTime())) {
           return {
             events: [],
-            error: 'Invalid end date found in backup file.',
+            error: 'há um evento com data de fim inválida.',
           };
         }
       }
@@ -206,7 +206,7 @@ export async function importBackup(file: File): Promise<{
         if (event.recurrence?.endDate && isNaN(event.recurrence.endDate.getTime())) {
           return {
             events: [],
-            error: 'Invalid recurrence end date found in backup file.',
+            error: 'há um culto com data final inválida.',
           };
         }
       }
@@ -221,10 +221,10 @@ export async function importBackup(file: File): Promise<{
       metadata: data.metadata,
       questions,
     };
-  } catch (error) {
+  } catch {
     return {
       events: [],
-      error: error instanceof Error ? error.message : 'Failed to parse backup file.',
+      error: 'o arquivo está danificado ou não é um calendário (.json).',
     };
   }
 }
