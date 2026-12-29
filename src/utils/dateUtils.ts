@@ -34,6 +34,9 @@ export function getWeekOfMonth(date: Date): number {
   return Math.ceil(getDate(date) / 7);
 }
 
+/** Value of weekOfMonth that means "the last one in the month", be it the 4th or the 5th. */
+const LAST_WEEK = 5;
+
 /**
  * Expand a recurrent event into specific dates for a given year
  */
@@ -104,7 +107,9 @@ export function expandRecurrentEvent(event: RecurrentWorshipEvent, year: number)
         for (const date of datesInMonth) {
           const weekNum = getWeekOfMonth(date);
           
-          if (weeksOfMonth.includes(weekNum)) {
+          const isLast = date === datesInMonth[datesInMonth.length - 1];
+          
+          if (weeksOfMonth.includes(weekNum) || (isLast && weeksOfMonth.includes(LAST_WEEK))) {
             if (!recurrence.endDate || date <= recurrence.endDate) {
               expanded.push({
                 event,
@@ -226,6 +231,9 @@ export function formatRecurrencePT(event: RecurrentWorshipEvent): string {
     if (weeksOfMonth.length === 1 && daysOfWeek.length === 1) {
       const week = weeksOfMonth[0];
       const day = daysOfWeek[0];
+      if (week === LAST_WEEK) {
+        return `${getDayGender(day) === 'TODO' ? 'ÚLTIMO' : 'ÚLTIMA'} ${getDayNamePT(day)}`;
+      }
       return `${getOrdinalPT(week, day)} ${getDayNamePT(day)}`;
     }
     

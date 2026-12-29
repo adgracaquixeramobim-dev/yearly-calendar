@@ -2,7 +2,7 @@ export interface RecurrencePattern {
   type: 'daily' | 'weekly' | 'monthly' | 'custom';
   interval?: number;
   daysOfWeek?: number[]; // 0-6 (Sunday-Saturday)
-  weekOfMonth?: number[]; // [1, 2, 3, 4] for "1st, 2nd, 3rd"
+  weekOfMonth?: number[]; // 1-4 = that occurrence of the weekday; 5 = the last one in the month
   endDate?: Date;
 }
 
