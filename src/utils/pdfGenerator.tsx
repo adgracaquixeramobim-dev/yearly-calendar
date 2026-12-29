@@ -45,7 +45,6 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 12,
-    fontWeight: 'bold',
     marginBottom: 2,
   },
   subtitle: {
@@ -54,7 +53,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 8,
-    fontWeight: 'bold',
+    fontFamily: 'Helvetica-Bold',
     marginTop: 6,
     marginBottom: 5,
     textAlign: 'center',
@@ -80,7 +79,7 @@ const styles = StyleSheet.create({
   },
   tableHeader: {
     backgroundColor: '#bfbfbf',
-    fontWeight: 'bold',
+    fontFamily: 'Helvetica-Bold',
     fontSize: 5.5,
   },
   tableCell: {
@@ -326,7 +325,7 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                     <View style={[styles.tableRow, styles.tableHeader]} wrap={false} minPresenceAhead={60}>
                       {paddedLocations.map((location, idx) => (
                         <View key={location || `empty-${idx}`} style={[styles.tableCell, { width: '184pt' }]}>
-                          <Text style={{ fontWeight: 'bold' }}>{location || ''}</Text>
+                          <Text>{location || ''}</Text>
                         </View>
                       ))}
                     </View>
@@ -481,13 +480,13 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                       {monthGroup.map((month) => (
                         <React.Fragment key={month}>
                           <View style={[styles.tableCell, styles.tableCellDay]}>
-                            <Text style={{ fontWeight: 'bold' }}>DIA</Text>
+                            <Text>DIA</Text>
                           </View>
                           <View style={[styles.tableCell, styles.tableCellMonth]}>
-                            <Text style={{ fontWeight: 'bold' }}>{getMonthNamePT(month)}</Text>
+                            <Text>{getMonthNamePT(month)}</Text>
                           </View>
                           <View style={[styles.tableCell, styles.tableCellDep]}>
-                            <Text style={{ fontWeight: 'bold' }}>DEP</Text>
+                            <Text>DEP</Text>
                           </View>
                         </React.Fragment>
                       ))}
