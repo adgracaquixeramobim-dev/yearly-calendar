@@ -103,7 +103,7 @@ const CalendarViewer: React.FC = () => {
       <header className="app-header">
         <div className="brand">
           <p className="eyebrow">{calendar?.ministryName ?? DEFAULT_MINISTRY_NAME}</p>
-          <h1>Visualizar calendário</h1>
+          <h1>Revisar calendário</h1>
           <p className="church-name">{calendar?.churchName ?? DEFAULT_CHURCH_NAME}</p>
         </div>
         <div className="header-actions">
