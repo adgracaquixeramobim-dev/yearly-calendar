@@ -6,6 +6,7 @@ import { DEFAULT_CALENDAR_YEAR } from '../../config';
 import { buildReviewData, PdfVariant } from '../../utils/reviewNotes';
 import EventList from '../EventList/EventList';
 import PDFPreview from '../PDFPreview/PDFPreview';
+import YearSelect from '../YearSelect/YearSelect';
 
 const DEFAULT_CHURCH_NAME = 'Igreja Evangélica Assembleia de Deus no Brasil';
 const DEFAULT_MINISTRY_NAME = 'Ministério da Graça';
@@ -107,23 +108,7 @@ const CalendarViewer: React.FC = () => {
           <p className="church-name">{calendar?.churchName ?? DEFAULT_CHURCH_NAME}</p>
         </div>
         <div className="header-actions">
-          {calendar && (
-            <div className="year-selector">
-              <label htmlFor="viewer-year">Ano</label>
-              <input
-                id="viewer-year"
-                type="number"
-                value={year}
-                onChange={(event) =>
-                  setYear(parseInt(event.target.value, 10) || DEFAULT_CALENDAR_YEAR)
-                }
-                min="2020"
-                max="2100"
-                inputMode="numeric"
-                className="form-control-small"
-              />
-            </div>
-          )}
+          {calendar && <YearSelect id="viewer-year" year={year} onChange={setYear} />}
           <a className="btn btn-secondary" href="#/">
             Voltar ao editor
           </a>
@@ -154,7 +139,7 @@ const CalendarViewer: React.FC = () => {
             </p>
             <button
               type="button"
-              className="btn btn-primary"
+              className={`btn ${calendar ? 'btn-secondary' : 'btn-primary'}`}
               onClick={() => fileInputRef.current?.click()}
             >
               {calendar ? 'Carregar outro arquivo' : 'Escolher arquivo'}
@@ -166,13 +151,13 @@ const CalendarViewer: React.FC = () => {
               onChange={handleFileChange}
               style={{ display: 'none' }}
             />
-            {loadError && <p className="export-error">{loadError}</p>}
+            {loadError && <p className="export-error" role="alert">{loadError}</p>}
           </div>
 
           {calendar && (
             <>
               <section className="viewer-pdf">
-                <h2>PDF</h2>
+                <h2>Gerar PDF</h2>
                 <fieldset className="pdf-variant">
                   <legend>Qual versão?</legend>
                   <label className={`pdf-variant-option${isReview ? ' is-selected' : ''}`}>
@@ -218,11 +203,26 @@ const CalendarViewer: React.FC = () => {
                           : 'Nenhuma pergunta pendente no arquivo'}
                       </li>
                     </ul>
-                    <p className="review-hint">
-                      As perguntas vêm do próprio arquivo do calendário: o campo
-                      "questions" de cada evento e, para o que ainda não tem evento, o campo
-                      "questions" do arquivo.
-                    </p>
+                    {review.questions.length > 0 && (
+                      <details className="review-questions">
+                        <summary>Ver perguntas pendentes</summary>
+                        <ul>
+                          {review.questions.map((question) => (
+                            <li key={question.label}>
+                              <strong>{question.label}</strong> {question.text}
+                              {question.eventIds.length > 0 && (
+                                <span>
+                                  {calendar.events
+                                    .filter((event) => question.eventIds.includes(event.id))
+                                    .map((event) => event.name)
+                                    .join(', ')}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </div>
                 )}
 
@@ -247,7 +247,7 @@ const CalendarViewer: React.FC = () => {
                     {showPreview ? 'Ocultar prévia' : 'Pré-visualizar PDF'}
                   </button>
                 </div>
-                {pdfError && <p className="export-error">{pdfError}</p>}
+                {pdfError && <p className="export-error" role="alert">{pdfError}</p>}
                 {showPreview && (
                   <PDFPreview
                     events={calendar.events}
@@ -265,7 +265,6 @@ const CalendarViewer: React.FC = () => {
                 key={calendar.fileName + calendar.events.length}
                 events={calendar.events}
                 year={year}
-                title="Calendário"
               />
             </>
           )}

@@ -30,3 +30,22 @@ it('2nd to 5th Sunday leaves out only the first one', () => {
   expect(dates(event)).toHaveLength(52 - 12);
   expect(formatRecurrencePT(event)).toBe('2º, 3º, 4º, 5º DOM');
 });
+
+it('every two weeks skips a week, all year long', () => {
+  const event: RecurrentWorshipEvent = {
+    ...monthly([], []),
+    recurrence: { type: 'weekly', interval: 2, daysOfWeek: [5] },
+  };
+  expect(dates(event)).toHaveLength(27);
+  expect(dates(event).slice(0, 4)).toEqual([
+    '2027-01-01', '2027-01-15', '2027-01-29', '2027-02-12',
+  ]);
+});
+
+it('every week has all the dates of each chosen day', () => {
+  const event: RecurrentWorshipEvent = {
+    ...monthly([], []),
+    recurrence: { type: 'weekly', daysOfWeek: [0, 5] },
+  };
+  expect(dates(event)).toHaveLength(52 + 53);
+});

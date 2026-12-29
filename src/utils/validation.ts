@@ -12,8 +12,8 @@ export const recurrencePatternSchema = z.object({
 export const recurrentWorshipEventSchema = z.object({
   id: z.string(),
   eventType: z.literal('recurrent-worship'),
-  name: z.string().min(1, 'Nome do evento é obrigatório'),
-  location: z.string().min(1, 'Localização é obrigatória'),
+  name: z.string().min(1, 'Informe o nome do evento.'),
+  location: z.string().min(1, 'Informe o local.'),
   recurrence: recurrencePatternSchema,
   time: z.string().optional(),
   department: z.string().optional(),
@@ -25,7 +25,7 @@ export const recurrentWorshipEventSchema = z.object({
     return true;
   },
   {
-    message: 'Dias da semana devem ser especificados para eventos semanais ou mensais',
+    message: 'Escolha pelo menos um dia da semana.',
     path: ['recurrence'],
   }
 ).refine(
@@ -36,7 +36,7 @@ export const recurrentWorshipEventSchema = z.object({
     return true;
   },
   {
-    message: 'Semanas do mês devem ser especificadas para eventos mensais',
+    message: 'Escolha em qual semana do mês o culto acontece.',
     path: ['recurrence'],
   }
 );
@@ -44,8 +44,8 @@ export const recurrentWorshipEventSchema = z.object({
 export const meetingEventSchema = z.object({
   id: z.string(),
   eventType: z.literal('meeting-event'),
-  name: z.string().min(1, 'Nome do evento é obrigatório'),
-  startDate: z.date({ required_error: 'Data de início é obrigatória' }),
+  name: z.string().min(1, 'Informe o nome do evento.'),
+  startDate: z.date({ required_error: 'Informe a data de início.' }),
   endDate: z.date().optional(),
   hour: z.string().optional(),
   location: z.string().optional(),
@@ -58,7 +58,7 @@ export const meetingEventSchema = z.object({
     return true;
   },
   {
-    message: 'Data de fim deve ser posterior ou igual à data de início',
+    message: 'A data de fim não pode ser antes da data de início.',
     path: ['endDate'],
   }
 );
@@ -77,7 +77,7 @@ export function validateEvent(event: Event): { valid: boolean; errors: string[] 
     if (error instanceof z.ZodError) {
       return {
         valid: false,
-        errors: error.errors.map((e) => `${e.path.join('.')}: ${e.message}`),
+        errors: error.errors.map((e) => e.message),
       };
     }
     return { valid: false, errors: ['Erro de validação desconhecido'] };

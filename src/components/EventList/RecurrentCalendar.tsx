@@ -94,7 +94,7 @@ const RecurrentCalendar: React.FC<RecurrentCalendarProps> = ({
   const selectDay = (day: number) => {
     setSelectedDay(day);
     window.requestAnimationFrame(() => {
-      panelRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      panelRef.current?.scrollIntoView({ block: 'nearest' });
     });
   };
 
@@ -137,9 +137,9 @@ const RecurrentCalendar: React.FC<RecurrentCalendarProps> = ({
           >
             <Chevron direction="left" />
           </button>
-          <h4>
+          <h3 aria-live="polite">
             {monthName} {year}
-          </h4>
+          </h3>
           <button
             type="button"
             className="calendar-nav-btn"
@@ -219,7 +219,7 @@ const RecurrentCalendar: React.FC<RecurrentCalendarProps> = ({
       <div className="calendar-day-panel" ref={panelRef}>
         {selectedDay ? (
           <>
-            <h4>{dayHeading(year, month, selectedDay)}</h4>
+            <h3>{dayHeading(year, month, selectedDay)}</h3>
             {selectedEvents.length > 0 ? (
               renderEvents(selectedEvents)
             ) : (
@@ -231,7 +231,7 @@ const RecurrentCalendar: React.FC<RecurrentCalendarProps> = ({
         )}
         {undated.length > 0 && (
           <div className="calendar-undated">
-            <h4>Sem datas em {year}</h4>
+            <h3>Sem datas em {year}</h3>
             {renderEvents(undated)}
           </div>
         )}
