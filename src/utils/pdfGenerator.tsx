@@ -23,6 +23,8 @@ import {
   type ReviewData,
 } from './reviewNotes';
 
+const TABLE_LINE_WIDTH = 0.4;
+
 const styles = StyleSheet.create({
   // Compact values shared by both pages, so the twelve months fit on one page without a smaller font.
   page: {
@@ -57,44 +59,35 @@ const styles = StyleSheet.create({
     marginBottom: 5,
     textAlign: 'center',
   },
+  // Each line is drawn once: the table draws its top edge, each row its bottom and right
+  // edges, and each cell its left edge. Two borders side by side would look twice as thick.
   table: {
     display: 'flex',
     width: 'auto',
-    borderTopWidth: 0.5,
+    borderTopWidth: TABLE_LINE_WIDTH,
     borderTopColor: '#000000',
     borderTopStyle: 'solid',
-    borderBottomWidth: 0.5,
-    borderBottomColor: '#000000',
-    borderBottomStyle: 'solid',
   },
   tableRow: {
     flexDirection: 'row',
-    borderBottomWidth: 0.5,
+    borderBottomWidth: TABLE_LINE_WIDTH,
     borderBottomColor: '#000000',
     borderBottomStyle: 'solid',
-    borderTopWidth: 0.5,
-    borderTopColor: '#000000',
-    borderTopStyle: 'solid',
-    borderRightWidth: 1,
+    borderRightWidth: TABLE_LINE_WIDTH,
     borderRightColor: '#000000',
     borderRightStyle: 'solid',
     minHeight: 9,
-    margin: -0.5,
-    padding: 0,
   },
   tableHeader: {
     backgroundColor: '#bfbfbf',
     fontWeight: 'bold',
     fontSize: 5.5,
-    borderTopWidth: 1,
-    borderTopColor: '#000000',
-    borderTopStyle: 'solid',
   },
   tableCell: {
-    borderLeftWidth: 1,
+    borderLeftWidth: TABLE_LINE_WIDTH,
     borderLeftColor: '#000000',
     borderLeftStyle: 'solid',
-    paddingVertical: 1.6,
+    paddingVertical: 1.4,
     paddingHorizontal: 2,
     fontSize: 5.5,
     textAlign: 'center',
