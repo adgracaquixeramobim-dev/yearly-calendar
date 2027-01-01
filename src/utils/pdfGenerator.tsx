@@ -225,7 +225,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({ churchName, ministryName, year 
   <View style={styles.header}>
     <Image style={styles.logo} src={LOGO_BASE64} />
     <Text style={styles.title}>{churchName}</Text>
-    <Text style={styles.subtitle}>- {ministryName} -</Text>
+    <Text style={styles.subtitle}>{ministryName}</Text>
     <Text style={styles.subtitle}>Calendário de Cultos – {year} – Quixeramobim</Text>
   </View>
 );
@@ -460,7 +460,7 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
           {isReview && <ReviewLegend />}
 
           <View>
-            <Text style={styles.sectionTitle}>Calendário de Reuniões e Eventos – {year}</Text>
+            <Text style={styles.sectionTitle}>Calendário de Reuniões e Eventos</Text>
             <View style={styles.table}>
               {monthGroups.map((monthGroup, groupIndex) => {
                 const daysInGroup = new Set<number>();
