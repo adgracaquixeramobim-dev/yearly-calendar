@@ -1,6 +1,11 @@
 import { expect, it } from '@jest/globals';
 import { RecurrentWorshipEvent } from '../types/event';
-import { expandRecurrentEvent, formatRecurrencePT, toCalendarDateString } from './dateUtils';
+import {
+  expandRecurrentEvent,
+  formatRecurrencePT,
+  toCalendarDateString,
+  unusualTimeSuffix,
+} from './dateUtils';
 
 const monthly = (daysOfWeek: number[], weekOfMonth: number[]): RecurrentWorshipEvent => ({
   id: '1',
@@ -48,4 +53,11 @@ it('every week has all the dates of each chosen day', () => {
     recurrence: { type: 'weekly', daysOfWeek: [0, 5] },
   };
   expect(dates(event)).toHaveLength(52 + 53);
+});
+
+it('the time is written only when it is not the usual 19:00', () => {
+  expect(unusualTimeSuffix('16:00')).toBe(' (16h)');
+  expect(unusualTimeSuffix('08:30')).toBe(' (8h30)');
+  expect(unusualTimeSuffix('19:00')).toBe('');
+  expect(unusualTimeSuffix(undefined)).toBe('');
 });

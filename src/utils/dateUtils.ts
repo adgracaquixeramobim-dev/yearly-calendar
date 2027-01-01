@@ -253,3 +253,12 @@ export function formatRecurrencePT(event: RecurrentWorshipEvent): string {
   
   return '';
 }
+
+const USUAL_WORSHIP_TIME = '19:00';
+
+/** E.g. " (16h)", " (18h30)". Empty at the usual time (19:00) or when there is no time. */
+export function unusualTimeSuffix(time?: string): string {
+  if (!time || time === USUAL_WORSHIP_TIME) return '';
+  const [hour, minutes] = time.split(':');
+  return ` (${Number(hour)}h${minutes === '00' ? '' : minutes})`;
+}

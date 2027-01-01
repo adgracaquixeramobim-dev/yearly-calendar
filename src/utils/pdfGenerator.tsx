@@ -14,7 +14,7 @@ import {
   organizeMeetingsByMonth,
   type RecurrentWorshipEntry,
 } from './eventOrganizer';
-import { formatDatePT, formatRecurrencePT, getMonthNamePT } from './dateUtils';
+import { formatDatePT, formatRecurrencePT, getMonthNamePT, unusualTimeSuffix } from './dateUtils';
 import { LOGO_BASE64 } from './logoBase64';
 import {
   buildReviewData,
@@ -410,7 +410,9 @@ export const CalendarPDFDocument: React.FC<PDFDocumentProps> = ({
                               return Array.from(byTime.values()).some((n) => n >= 2);
                             })();
                             const shouldHighlight = highlightConflicts && hasConflict;
-                            const eventNames = entries.map((e) => e.name).join(', ');
+                            const eventNames = entries
+                              .map((e) => `${e.name}${unusualTimeSuffix(e.time)}`)
+                              .join(', ');
                             const cellKey = location && hasEvents ? worshipCellKey(location, pattern) : '';
                             const cellLabels = cellKey ? review?.labelsByWorshipCell.get(cellKey) : undefined;
                             const hasQuestion = Boolean(cellKey && review?.questionWorshipCells.has(cellKey));
